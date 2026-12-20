@@ -218,9 +218,11 @@ Lives in the existing dashboard (`HotkeyAI.Ui`), replacing "paste a plan" as the
   back to the form field that produced them, so "path outside allowed roots" lands under the
   folder picker, not in a status line below the fold (a known gap in `PLAN.md`).
 - **Test run** reuses test-run mode.
-- **Save = approve, for in-app edits only.** The user has just built and read the automation in
-  the app, so signing it on save is honest — making them approve their own form a second time
-  trains click-through. Files that arrive any other way (folder watcher, `import`, AI output that
+- **Save = approve, for in-app edits only** *(decided December 2026)*. The user has just built and
+  read the automation in the app, so signing it on save is honest — making them approve their own
+  form a second time trains click-through. Save shows one confirmation that says so in plain words
+  — the automation's name, its hotkey, its step count, and that the hotkey will run it without
+  asking — with Cancel focused and no default button, so a reflexive Enter cannot approve. Files that arrive any other way (folder watcher, `import`, AI output that
   bypassed the form) keep the trust-on-first-use gate exactly as today.
 
 ## 6. The AI assistant
@@ -374,8 +376,9 @@ Measured locally, opt-in, nothing leaves the machine (control 7).
 ## 12. Open decisions (yours, not the code's)
 
 1. The name (Goal A).
-2. Save-is-approval for in-app edits — recommended, but it is a change to safety control 4's
-   wording and should be agreed explicitly.
+2. ~~Save-is-approval for in-app edits~~ — **decided: yes**, with an on-screen confirmation on
+   every builder save (§5). Editing in the builder is offered for approved automations only; a
+   pending one is reviewed and approved first.
 3. Whether persistent state (toggles, counters) is in scope for this phase at all. Wallpaper no
    longer depends on it.
 4. Whether the in-app API assistant is part of this phase or follows it; the bridge alone already

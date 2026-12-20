@@ -302,6 +302,7 @@ internal sealed class StepCard : GroupBorder
     internal void ClearErrors()
     {
         cardError.Visibility = Visibility.Collapsed;
+        picker?.SetError(false);
         badge.SetError(false);
 
         foreach (var slot in slots.Values)

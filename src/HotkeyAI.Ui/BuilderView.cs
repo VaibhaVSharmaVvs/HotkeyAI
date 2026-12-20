@@ -455,6 +455,83 @@ internal sealed class BuilderView : Grid
         return discard;
     }
 
+    private bool WouldSave(BuilderDraft draft)
+    {
+        try
+        {
+            return host.PreviewDraft(draft, fileName).CanSave;
+        }
+#pragma warning disable CA1031 // Unknown: let SaveDraft run and report the real reason.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The approval alert in front of a builder save. True to save.
+    /// </summary>
+    /// <remarks>
+    /// Saving signs the plan, so from then on the hotkey runs it without asking. Defaults point at
+    /// "no", as in <see cref="ConfirmWindow"/>: Escape and the focused button cancel, and there is no
+    /// default button, so a reflexive Enter cannot approve.
+    /// </remarks>
+    internal bool ConfirmApproval(BuilderDraft draft)
+    {
+        var name = draft.Name.Trim().Length > 0 ? draft.Name.Trim() : "This automation";
+        var keys = draft.Hotkey.Count > 0
+            ? PlanRenderer.DescribeTrigger(new HotkeyAI.Core.Dsl.Trigger { Keys = draft.Hotkey })
+            : "its hotkey";
+        var steps = draft.Steps.Count == 1 ? "1 step" : $"{draft.Steps.Count} steps";
+        var after = fileName is null
+            ? "It will be turned on straight away."
+            : isEnabled
+                ? "It stays on, and the hotkey runs the new version."
+                : "It stays off until you switch it on.";
+
+        var window = Fluent.Dialog(owner, "Approve this automation?", 460, 240);
+        window.SizeToContent = SizeToContent.Height;
+        window.ResizeMode = ResizeMode.NoResize;
+
+        var approved = false;
+        var layout = new StackPanel { Margin = new Thickness(22) };
+        layout.Children.Add(Fluent.Heading("Approve this automation?"));
+
+        var text = Fluent.Caption(
+            $"Saving approves \u201c{name}\u201d. From now on, pressing {keys} runs its {steps} "
+            + $"without asking first. {after}");
+        text.Margin = new Thickness(0, 8, 0, 0);
+        layout.Children.Add(text);
+
+        var cancel = new Button
+        {
+            Content = new TextBlock { Text = "Cancel", FontSize = 12.5, Foreground = Palette.Text },
+            Padding = new Thickness(16, 8, 16, 8),
+            Cursor = Cursors.Hand,
+            IsCancel = true,
+            Template = Fluent.OutlineButtonTemplate(Palette.Text),
+        };
+
+        AutomationProperties.SetName(cancel, "Cancel");
+        cancel.Click += (_, _) => window.Close();
+
+        var approve = Fluent.Primary("Approve and save", Fluent.Tick, () =>
+        {
+            approved = true;
+            window.Close();
+        });
+
+        approve.Margin = new Thickness(8, 0, 0, 0);
+        AutomationProperties.SetName(approve, "Approve and save");
+
+        layout.Children.Add(Fluent.Buttons(cancel, approve));
+        window.Content = layout;
+        window.Loaded += (_, _) => cancel.Focus();
+        window.ShowDialog();
+        return approved;
+    }
+
     // ------------------------------------------------------------------ editing
 
     private StepCard NewCard(BuilderStep step)
@@ -1057,6 +1134,17 @@ internal sealed class BuilderView : Grid
         debounce.Stop();
 
         var draft = Draft();
+
+        // Saving from the builder approves the automation (direction doc §5), so say so before it
+        // happens, not after. Only asked when the draft would actually save: a draft with problems
+        // goes straight to SaveDraft, which reports them, rather than asking the user to approve
+        // something that is then refused.
+        if (WouldSave(draft) && !ConfirmApproval(draft))
+        {
+            SayCaption("Not saved. Your changes are still here.", error: false);
+            return;
+        }
+
         SetSaving(true);
         DraftSaveResult result;
 
@@ -1124,6 +1212,15 @@ internal sealed class BuilderView : Grid
             EndDrag(commit: false);
             e.Handled = true;
         }
+        else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control && !chord.IsListening)
+        {
+            // Here rather than in OnKey: a focused Button — every step's action field is one —
+            // treats Ctrl+Enter as a click and marks it handled, so the shortcut never bubbles up
+            // and reopens the picker instead of adding a step. The hotkey field, while listening,
+            // keeps it: Ctrl+Enter is a chord someone may want.
+            AddStep();
+            e.Handled = true;
+        }
     }
 
     private void OnKey(object sender, KeyEventArgs e)
@@ -1133,11 +1230,6 @@ internal sealed class BuilderView : Grid
         if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
         {
             Save();
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control)
-        {
-            AddStep();
             e.Handled = true;
         }
         else if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
