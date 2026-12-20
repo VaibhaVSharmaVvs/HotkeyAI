@@ -1,6 +1,6 @@
 Waits: process, window, duration
 
-Trigger    Ctrl + Alt + Shift + X
+Hotkey     Ctrl + Alt + Shift + X
 
 Steps
   1. [s1] Wait 100 ms

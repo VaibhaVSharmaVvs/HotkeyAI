@@ -1,6 +1,6 @@
 Notify: every level
 
-Trigger    Ctrl + Alt + Shift + S
+Hotkey     Ctrl + Alt + Shift + S
 
 Steps
   1. [s1] Show a info toast: "information"

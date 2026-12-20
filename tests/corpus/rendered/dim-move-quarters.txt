@@ -1,6 +1,6 @@
 Move: quarters and centred
 
-Trigger    Ctrl + Alt + Shift + N
+Hotkey     Ctrl + Alt + Shift + N
 
 Steps
   1. [s1] Move the window with process "a" to top left quarter

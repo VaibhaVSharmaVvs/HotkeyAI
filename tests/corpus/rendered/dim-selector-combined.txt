@@ -1,6 +1,6 @@
 Selector: every field
 
-Trigger    Ctrl + Alt + Shift + L
+Hotkey     Ctrl + Alt + Shift + L
 
 Steps
   1. [s1] Wait for the window with process "chrome" and title containing "Docs" and title matching /.*Docs.*/ and class "Chrome_WidgetWin_1" to appear

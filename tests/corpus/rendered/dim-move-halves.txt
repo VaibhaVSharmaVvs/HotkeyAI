@@ -1,6 +1,6 @@
 Move: halves and maximized
 
-Trigger    Ctrl + Alt + Shift + M
+Hotkey     Ctrl + Alt + Shift + M
 
 Steps
   1. [s1] Move the window with process "a" to left half

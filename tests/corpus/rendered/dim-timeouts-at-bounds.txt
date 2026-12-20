@@ -1,6 +1,6 @@
 Timeouts: at the policy bounds
 
-Trigger    Ctrl + Shift + F4
+Hotkey     Ctrl + Shift + F4
 
 Steps
   1. [s1] Wait 100 ms

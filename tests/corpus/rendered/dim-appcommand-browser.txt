@@ -1,6 +1,6 @@
 App commands: browser
 
-Trigger    Ctrl + Alt + Shift + R
+Hotkey     Ctrl + Alt + Shift + R
 
 Steps
   1. [s1] Send the system browser back command

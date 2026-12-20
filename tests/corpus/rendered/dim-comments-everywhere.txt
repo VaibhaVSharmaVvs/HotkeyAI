@@ -1,6 +1,6 @@
 Comments on every action
 
-Trigger    Ctrl + Shift + F5
+Hotkey     Ctrl + Shift + F5
 
 Steps
   1. [s1] Show a info toast: "documented"

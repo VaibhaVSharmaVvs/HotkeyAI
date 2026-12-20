@@ -1,6 +1,6 @@
 Nesting: foreach inside if
 
-Trigger    Ctrl + Alt + Shift + E
+Hotkey     Ctrl + Alt + Shift + E
 Variables  dirs: pathList, d: path, ok: boolean
 
 Steps

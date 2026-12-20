@@ -1,6 +1,6 @@
 Mute
 
-Trigger    Ctrl + Alt + H
+Hotkey     Ctrl + Alt + H
 
 Steps
   1. [s1] Send the system volume mute command

@@ -1,6 +1,6 @@
 Arrange Two Monitors
 
-Trigger    Ctrl + Alt + M
+Hotkey     Ctrl + Alt + M
 
 Steps
   1. [s1] Move the window with process "Code" to maximized on the primary monitor

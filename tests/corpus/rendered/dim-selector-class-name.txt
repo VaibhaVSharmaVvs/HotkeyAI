@@ -1,6 +1,6 @@
 Selector: class name
 
-Trigger    Ctrl + Alt + Shift + K
+Hotkey     Ctrl + Alt + Shift + K
 
 Steps
   1. [s1] Focus the window with class "CabinetWClass"

@@ -1,6 +1,6 @@
 Selector: title regex
 
-Trigger    Ctrl + Alt + Shift + J
+Hotkey     Ctrl + Alt + Shift + J
 
 Steps
   1. [s1] Focus the window with title matching /^Build .* succeeded$/

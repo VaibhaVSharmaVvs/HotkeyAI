@@ -1,6 +1,6 @@
 Predicate: variable empty
 
-Trigger    Ctrl + Alt + Shift + A
+Hotkey     Ctrl + Alt + Shift + A
 Variables  text: text
 
 Steps

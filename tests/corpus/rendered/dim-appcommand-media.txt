@@ -1,6 +1,6 @@
 App commands: media
 
-Trigger    Ctrl + Alt + Shift + P
+Hotkey     Ctrl + Alt + Shift + P
 
 Steps
   1. [s1] Send the system media play pause command

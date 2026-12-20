@@ -1,6 +1,6 @@
 Restart the Editor
 
-Trigger    Ctrl + Alt + K
+Hotkey     Ctrl + Alt + K
 
 Steps
   1. [s1] Terminate process "Code"

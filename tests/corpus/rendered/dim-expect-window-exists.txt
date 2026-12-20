@@ -1,6 +1,6 @@
 Expect: window exists
 
-Trigger    Ctrl + Alt + Q
+Hotkey     Ctrl + Alt + Q
 
 Steps
   1. [s1] Launch notepad
