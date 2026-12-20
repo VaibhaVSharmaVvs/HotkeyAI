@@ -128,7 +128,7 @@ Grouped the way the picker will show them. "New primitive" means the engine cann
 | Text | Paste a snippet | Text | `set_clipboard` + `send_keys` Ctrl+V, or `type_text` | ✅ today |
 | Text | Ask me for text, then type it | Prompt label | `show_input` → `type_text` | ✅ today |
 | System | Change wallpaper | Image file | — | ⚠ **new primitive** (`set_wallpaper`) |
-| System | Next wallpaper from a folder | Folder | — | ⚠ new primitive **and** persistent state — see §8 |
+| System | Next wallpaper in the Windows slideshow | none (uses the slideshow set in Settings) | — | ⚠ **new primitive** (`advance_wallpaper_slideshow`), via `IDesktopWallpaper::AdvanceSlideshow`. No app state needed: Windows keeps the slideshow position |
 | System | Lock the PC | none | — | ⚠ new primitive (`lock_workstation`) |
 | System | Show a notification | Text | `notify` | ✅ today |
 
@@ -252,11 +252,13 @@ action + target); zero cases where AI output saves without user review.
 
 ### 🎯 Goal E — Close the catalog gaps (≈1.5 weeks)
 Outcome: the user's own headline example — change wallpaper — works.
-- E1. `set_wallpaper`, `open_url`, `lock_workstation` — each the full "adding a primitive"
+- E1. `set_wallpaper`, `advance_wallpaper_slideshow`, `open_url`, `lock_workstation` — each the full "adding a primitive"
   sequence in CLAUDE.md (schema → record → renderer → executor → example → docs), plus a
   `write_file` decision already pending in `PLAN.md` § Open items.
-- E2. **Decide** persistent state before building "next wallpaper" (§8). Decision, then design,
-  then code — not discovered mid-implementation.
+- E2. **Decide** persistent state before building anything that needs memory between runs, such
+  as toggles or cycling through a folder ourselves (§8). Decision, then design, then code — not
+  discovered mid-implementation. "Next wallpaper" does **not** need it: Windows keeps the slideshow
+  position, and the engine only asks it to move on.
 
 ### 🎯 Goal F — Rename and rebrand (≈1 week, after A)
 Outcome: no user-visible "Hotkey AI" remains; existing installs keep their automations and
@@ -273,10 +275,12 @@ decision) first, so nothing new is named twice.
 
 ## 8. Gaps this direction exposes
 
-- **Persistent state.** "Next wallpaper", counters and toggles all need memory between runs; the
+- **Persistent state.** Counters, toggles and cycling through a list ourselves all need memory between runs; the
   DSL deliberately has none (a plan is a pure function of its inputs). Needs its own design: where
   state lives, what happens on edit and rollback, how it shows in the preview. Flagged in
   `PLAN.md` already; this direction makes it more pressing because toggles are natural in a form.
+  Before adding it, check whether Windows already keeps the state, as it does for the wallpaper
+  slideshow. If it does, asking Windows is simpler and safer than keeping a copy.
 - **Toggles.** "Same hotkey turns dark mode on, then off" is a persistent-state case in disguise.
 - **Triggers beyond hotkeys** (on login, on schedule, on app launch). The schema's `trigger` is
   discriminated by `type`, so it is extensible; explicitly a **non-goal** for this phase.
@@ -311,7 +315,7 @@ Measured locally, opt-in, nothing leaves the machine (control 7).
 | The catalog grows into a second, worse DSL | Medium | High | Catalog is compile-only sugar over the DSL, never executed directly; Advanced steps cover the rest |
 | Form and plan drift (decompile shows the wrong thing) | Medium | High | Round-trip tests on Linux CI; mismatches always become Advanced steps |
 | Save-is-approval is used as a path around TOFU | Low | High | Only the in-app form path signs on save; tests assert watcher/import/paste paths stay gated |
-| Wallpaper — the headline example — needs engine work and state | **Certain** | Medium | Scheduled as Goal E; static wallpaper first, slideshow after the state decision |
+| Wallpaper — the headline example — needs engine work | **Certain** | Medium | Scheduled as Goal E; set-an-image and advance-the-Windows-slideshow, neither needing app state |
 | Rename breaks existing approvals | Medium | High | DPAPI entropy and store path migration in `brand.md`; upgrade test in Goal F |
 | No evidence yet that target users want a form over a sentence | **High** | High | Run the §9 session on a paper/Figma wireframe **before** Goal C; this is founder intuition until then |
 
@@ -320,6 +324,7 @@ Measured locally, opt-in, nothing leaves the machine (control 7).
 1. The name (Goal A).
 2. Save-is-approval for in-app edits — recommended, but it is a change to safety control 4's
    wording and should be agreed explicitly.
-3. Whether persistent state is in scope for this phase at all, or wallpaper ships static-only.
+3. Whether persistent state (toggles, counters) is in scope for this phase at all. Wallpaper no
+   longer depends on it.
 4. Whether the in-app API assistant is part of this phase or follows it; the bridge alone already
    delivers "AI assists when needed".
