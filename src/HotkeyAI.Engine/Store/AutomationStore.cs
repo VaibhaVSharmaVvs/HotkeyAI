@@ -166,6 +166,93 @@ public sealed class AutomationStore(
     }
 
     /// <summary>
+    /// Save a plan built in the in-app builder, and approve exactly the content written.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Save-is-approval, builder path only</b> (<c>docs/direction-user-first.md</c> §5). The user
+    /// has just built and read this automation in the app's own form, with its preview beside it,
+    /// so signing it on save is honest; asking them to approve their own form a second time would
+    /// train exactly the click-through that makes the approval prompt worthless. This is a change
+    /// to how safety control 4 is worded, kept in this one method so it can be reviewed or
+    /// reverted in isolation. Every other way in — a pasted plan, the folder watcher, the CLI —
+    /// still goes through <see cref="Approve"/> after a person reads the preview, exactly as before.
+    /// </para>
+    /// <para>
+    /// Approval is recorded against the hash of the content this method wrote, never against a
+    /// re-read of the file. Anything that rewrites the file afterwards — the dropper this gate
+    /// exists to stop — produces different content, which classifies as changed and stays inert.
+    /// </para>
+    /// <para>
+    /// Version history needs nothing extra: the agent captures a version whenever it reloads and
+    /// finds new content, as it does for any other write.
+    /// </para>
+    /// </remarks>
+    /// <param name="directory">The automations folder.</param>
+    /// <param name="fileName">A bare file name ending in <c>.json</c>.</param>
+    /// <param name="content">The compiled plan, exactly as it should be on disk.</param>
+    /// <param name="replaceExisting">
+    /// True to overwrite an existing automation (editing it), false to create a new one. Each
+    /// refuses the other case, so an edit cannot silently create a file and a new automation
+    /// cannot silently overwrite one.
+    /// </param>
+    /// <returns>Null on success, or why nothing was saved.</returns>
+    public string? SaveFromBuilderAndApprove(
+        string directory, string fileName, string content, bool replaceExisting)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(content);
+
+        if (string.IsNullOrWhiteSpace(fileName)
+            || !string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal)
+            || !fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+            || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+            || fileName.Contains('\\', StringComparison.Ordinal))
+        {
+            return $"\"{fileName}\" is not a valid automation file name.";
+        }
+
+        var validation = PlanValidator.Validate(content, this.policy);
+        if (!validation.IsValid)
+        {
+            return string.Join(Environment.NewLine, validation.Errors.Take(5).Select(e => e.ToString()));
+        }
+
+        var path = Path.Combine(directory, fileName);
+        var exists = File.Exists(path);
+
+        if (replaceExisting && !exists)
+        {
+            return $"{fileName} is no longer in the automations folder.";
+        }
+
+        if (!replaceExisting && exists)
+        {
+            return $"{fileName} already exists. Give the automation a different name.";
+        }
+
+        var written = content.Trim() + Environment.NewLine;
+
+        try
+        {
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(path, written);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"Could not save {fileName}: {ex.Message}";
+        }
+
+        var updated = new Dictionary<string, string>(approvals.Read(), StringComparer.OrdinalIgnoreCase)
+        {
+            [fileName] = HashOf(written),
+        };
+
+        approvals.Write(updated);
+        return null;
+    }
+
+    /// <summary>
     /// Switch an automation on or off without touching its approval.
     /// </summary>
     /// <remarks>
