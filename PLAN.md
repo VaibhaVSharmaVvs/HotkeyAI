@@ -1,5 +1,11 @@
 # Hotkey AI — Assessment & Implementation Plan
 
+> **Direction change (December 2026, proposal):** the product is moving from AI-first to
+> user-first, AI-assisted — users build automations in a trigger → action → target form, and AI
+> becomes an optional assistant that fills it in. The architecture and safety controls below
+> stand. See [`docs/direction-user-first.md`](docs/direction-user-first.md) and, for the rename,
+> [`docs/brand.md`](docs/brand.md).
+
 Product name: **Hotkey AI**. Identifiers: process `HotkeyAI.Agent`, assemblies
 `HotkeyAI.*`, storage `%LOCALAPPDATA%\HotkeyAI\`.
 
