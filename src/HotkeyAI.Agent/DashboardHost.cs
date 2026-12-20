@@ -773,7 +773,12 @@ internal sealed class DashboardHost(
             return Refused(null, "hotkey", availability.Message);
         }
 
-        if (store.SaveFromBuilderAndApprove(AgentPaths.Automations, fileName, json, replacing) is { } why)
+        if (replacing && string.IsNullOrEmpty(draft.Revision))
+        {
+            return Refused(null, null, $"Open {fileName} again from the list before saving it.");
+        }
+
+        if (store.SaveFromBuilderAndApprove(AgentPaths.Automations, fileName, json, replacing, draft.Revision) is { } why)
         {
             return Refused(null, null, why);
         }
@@ -841,7 +846,8 @@ internal sealed class DashboardHost(
                 steps,
                 draft.ExtraVariables.Count == 0
                     ? null
-                    : JsonSerializer.Serialize(draft.ExtraVariables, DslJson.Options)),
+                    : JsonSerializer.Serialize(draft.ExtraVariables, DslJson.Options),
+                automation.ContentHash),
             null,
             steps.Count(s => s.IsAdvanced));
     }

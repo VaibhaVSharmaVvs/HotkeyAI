@@ -222,12 +222,18 @@ public sealed record BuilderStep(
 /// Opaque: variables an opened automation's Advanced steps use. Pass back what
 /// <see cref="IDashboardHost.LoadDraft"/> returned, or null for a new automation.
 /// </param>
+/// <param name="Revision">
+/// Opaque: which version of the file an opened automation was read from. Pass back what
+/// <see cref="IDashboardHost.LoadDraft"/> returned. Saving refuses if the file has changed since,
+/// rather than overwriting a change the user has not seen. Null for a new automation.
+/// </param>
 public sealed record BuilderDraft(
     string Name,
     string? Description,
     IReadOnlyList<KeyName> Hotkey,
     IReadOnlyList<BuilderStep> Steps,
-    string? AdvancedVariables = null);
+    string? AdvancedVariables = null,
+    string? Revision = null);
 
 /// <summary>A problem with the draft, placed where the form can show it.</summary>
 /// <param name="StepIndex">Zero-based step, or null for the automation as a whole.</param>

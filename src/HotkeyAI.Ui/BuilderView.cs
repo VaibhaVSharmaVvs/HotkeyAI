@@ -44,6 +44,7 @@ internal sealed class BuilderView : Grid
     private readonly bool isEnabled;
     private readonly string? description;
     private readonly string? advancedVariables;
+    private readonly string? revision;
 
     private readonly TextBox nameBox;
     private readonly StackPanel nameError;
@@ -115,6 +116,7 @@ internal sealed class BuilderView : Grid
         this.isEnabled = isEnabled;
         description = draft?.Description;
         advancedVariables = draft?.AdvancedVariables;
+        revision = draft?.Revision;
         nameError = ErrorSlot(out nameErrorText);
         hotkeyError = ErrorSlot(out hotkeyErrorText);
 
@@ -779,7 +781,8 @@ internal sealed class BuilderView : Grid
         description,
         chord.Chord ?? [],
         [.. cards.Select(c => c.ToStep())],
-        advancedVariables);
+        advancedVariables,
+        revision);
 
     /// <summary>A comparable picture of the draft, for "has anything changed".</summary>
     private static string Snapshot(BuilderDraft draft)

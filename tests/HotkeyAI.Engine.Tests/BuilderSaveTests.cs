@@ -89,7 +89,7 @@ public sealed class BuilderSaveTests : IDisposable
         Assert.Null(store.SaveFromBuilderAndApprove(directory, "music.json", Compiled(), false));
         var first = Loaded("music.json").ContentHash;
 
-        Assert.Null(store.SaveFromBuilderAndApprove(directory, "music.json", Compiled(app: "vscode"), true));
+        Assert.Null(store.SaveFromBuilderAndApprove(directory, "music.json", Compiled(app: "vscode"), true, first));
 
         var automation = Loaded("music.json");
         Assert.Equal(ApprovalStatus.Approved, automation.Status);
@@ -133,7 +133,7 @@ public sealed class BuilderSaveTests : IDisposable
         Assert.NotNull(store.SaveFromBuilderAndApprove(directory, "music.json", Compiled(app: "slack"), false));
         Assert.Equal("spotify", ((LaunchProcessAction)Loaded("music.json").Plan!.Actions[0]).App);
 
-        Assert.NotNull(store.SaveFromBuilderAndApprove(directory, "other.json", Compiled(), true));
+        Assert.NotNull(store.SaveFromBuilderAndApprove(directory, "other.json", Compiled(), true, "any"));
         Assert.False(File.Exists(Path.Combine(directory, "other.json")));
     }
 
@@ -164,5 +164,76 @@ public sealed class BuilderSaveTests : IDisposable
         // Core cannot reference ExecutionLimits, so the value is passed in; this keeps the default
         // honest for any caller that does not pass it.
         Assert.Equal(Execution.ExecutionLimits.Default.MaxDuration, new CompileOptions().MaxRunDuration);
+    }
+
+    [Fact]
+    public void ReplacingAFileChangedSinceItWasOpenedSavesNothing()
+    {
+        var store = Store();
+        Assert.Null(store.SaveFromBuilderAndApprove(directory, "music.json", Compiled(), false));
+        var opened = Loaded("music.json").ContentHash;
+        var approvedBefore = approvals.Read()["music.json"];
+
+        // Edited outside the builder while it was open.
+        var outside = Compiled(app: "slack");
+        File.WriteAllText(Path.Combine(directory, "music.json"), outside);
+
+        var why = store.SaveFromBuilderAndApprove(directory, "music.json", Compiled(app: "vscode"), true, opened);
+
+        Assert.NotNull(why);
+        Assert.Contains("changed outside the builder", why, StringComparison.Ordinal);
+        Assert.Equal(outside, File.ReadAllText(Path.Combine(directory, "music.json")));
+        Assert.Equal(approvedBefore, approvals.Read()["music.json"]);
+        Assert.Equal(ApprovalStatus.Changed, Loaded("music.json").Status);
+    }
+
+    [Fact]
+    public void ReplacingWithTheHashItWasOpenedAtSucceedsEvenIfOnlyLineEndingsChanged()
+    {
+        // HashOf normalises line endings, so an editor or git rewriting CRLF as LF is not a change
+        // worth refusing a save over — the same rule approval itself follows.
+        var store = Store();
+        Assert.Null(store.SaveFromBuilderAndApprove(directory, "music.json", Compiled(), false));
+        var opened = Loaded("music.json").ContentHash;
+
+        var path = Path.Combine(directory, "music.json");
+        File.WriteAllText(path, File.ReadAllText(path).ReplaceLineEndings("\r\n"));
+
+        Assert.Null(store.SaveFromBuilderAndApprove(directory, "music.json", Compiled(app: "vscode"), true, opened));
+        Assert.Equal("vscode", ((LaunchProcessAction)Loaded("music.json").Plan!.Actions[0]).App);
+    }
+
+    [Fact]
+    public void ReplacingWithoutTheOpenedHashIsAProgrammingError()
+    {
+        var store = Store();
+        Assert.Null(store.SaveFromBuilderAndApprove(directory, "music.json", Compiled(), false));
+
+        Assert.Throws<ArgumentException>(
+            () => store.SaveFromBuilderAndApprove(directory, "music.json", Compiled(app: "vscode"), true));
+        Assert.Equal("spotify", ((LaunchProcessAction)Loaded("music.json").Plan!.Actions[0]).App);
+    }
+
+    [Fact]
+    public void AFileHeldOpenByAnotherProcessIsReportedNotOverwritten()
+    {
+        var store = Store();
+        Assert.Null(store.SaveFromBuilderAndApprove(directory, "music.json", Compiled(), false));
+        var opened = Loaded("music.json").ContentHash;
+
+        string? why;
+
+        using (new FileStream(Path.Combine(directory, "music.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            why = store.SaveFromBuilderAndApprove(directory, "music.json", Compiled(app: "vscode"), true, opened);
+        }
+
+        // Share modes are mandatory on Windows, where this matters; on Linux CI they are advisory,
+        // so there the claim is only that a lock never surfaces as an exception.
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.NotNull(why);
+            Assert.Equal("spotify", ((LaunchProcessAction)Loaded("music.json").Plan!.Actions[0]).App);
+        }
     }
 }
