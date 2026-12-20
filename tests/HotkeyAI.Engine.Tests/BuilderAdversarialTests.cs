@@ -116,7 +116,7 @@ public sealed class BuilderAdversarialTests : IDisposable
         Assert.Empty(Directory.EnumerateFileSystemEntries(directory));
     }
 
-    [Theory(Skip = "BUG: file-name check uses Path.GetInvalidFileNameChars(), which on Linux is only '\\0' and '/', so Linux CI accepts names Windows refuses; check an explicit Windows set instead")]
+    [Theory]
     [InlineData("x:ads.json")]
     [InlineData("a*.json")]
     [InlineData("a?.json")]
@@ -245,7 +245,7 @@ public sealed class BuilderAdversarialTests : IDisposable
         }
     }
 
-    [Fact(Skip = "BUG: an IOException from IApprovalStorage.Write escapes SaveFromBuilderAndApprove after the file is written; it should return a reason (the file then sits unapproved, which is the safe side)")]
+    [Fact]
     public void AnApprovalStoreThatCannotBeWrittenIsReportedNotThrown()
     {
         approvals.FailWrites = true;
@@ -442,7 +442,7 @@ public sealed class BuilderAdversarialTests : IDisposable
         Assert.NotNull(Settings().Write(new AgentSettings { MaxSteps = 9 }));
     }
 
-    [Fact(Skip = "BUG: JsonSettingsStorage.Write rewrites the file with maxSteps only, so keys written by a newer build (or by hand) are silently dropped the first time the limit is changed")]
+    [Fact]
     public void WritingTheLimitKeepsKeysItDoesNotOwn()
     {
         File.WriteAllText(SettingsFile, """{ "maxSteps": 7, "theme": "dark" }""");

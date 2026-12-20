@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using HotkeyAI.Core.Catalog;
 
 namespace HotkeyAI.Engine.Store;
@@ -99,6 +100,34 @@ public sealed class JsonSettingsStorage(string path, Action<string>? log = null)
             return problem;
         }
 
+        // Keys this build does not own — written by a newer build, or by hand — are kept: the
+        // existing object is updated in place rather than replaced. A file that is not a JSON
+        // object is replaced, and logged, since Read already treats it as defaults.
+        var root = new JsonObject();
+
+        try
+        {
+            if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path)) is JsonObject existing)
+            {
+                root = existing;
+            }
+        }
+        catch (JsonException ex)
+        {
+            log?.Invoke($"Settings file is not valid JSON ({ex.Message}); rewriting it.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log?.Invoke($"Could not read settings before saving: {ex.Message}");
+            return $"Could not save settings: {ex.Message}";
+        }
+
+        root[MaxStepsKey] = settings.MaxSteps;
+
+        // Written to a temporary file and moved into place, so a crash or a full disk mid-write
+        // leaves the old file rather than a truncated one.
+        var temporary = path + ".tmp";
+
         try
         {
             var directory = Path.GetDirectoryName(path);
@@ -108,17 +137,27 @@ public sealed class JsonSettingsStorage(string path, Action<string>? log = null)
                 Directory.CreateDirectory(directory);
             }
 
-            File.WriteAllText(
-                path,
-                JsonSerializer.Serialize(
-                    new Dictionary<string, int> { [MaxStepsKey] = settings.MaxSteps }, Options));
-
+            File.WriteAllText(temporary, root.ToJsonString(Options));
+            File.Move(temporary, path, overwrite: true);
             return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            TryDelete(temporary);
             log?.Invoke($"Could not save settings: {ex.Message}");
             return $"Could not save settings: {ex.Message}";
+        }
+    }
+
+    private void TryDelete(string file)
+    {
+        try
+        {
+            File.Delete(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log?.Invoke($"Could not remove {file}: {ex.Message}");
         }
     }
 }

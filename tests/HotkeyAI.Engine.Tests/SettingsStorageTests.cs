@@ -74,4 +74,14 @@ public sealed class SettingsStorageTests : IDisposable
         Assert.NotNull(Storage().Write(new AgentSettings { MaxSteps = value }));
         Assert.False(System.IO.File.Exists(File));
     }
+
+    [Fact]
+    public void AWriteLeavesNoTemporaryFileBehind()
+    {
+        Assert.Null(Storage().Write(new AgentSettings { MaxSteps = 12 }));
+        Assert.Null(Storage().Write(new AgentSettings { MaxSteps = 13 }));
+
+        Assert.Equal(["settings.json"], Directory.GetFiles(directory).Select(Path.GetFileName));
+        Assert.Equal(13, Storage().Read().MaxSteps);
+    }
 }

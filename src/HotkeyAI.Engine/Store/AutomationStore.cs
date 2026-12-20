@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -203,11 +204,8 @@ public sealed class AutomationStore(
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(content);
 
-        if (string.IsNullOrWhiteSpace(fileName)
-            || !string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal)
-            || !fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
-            || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
-            || fileName.Contains('\\', StringComparison.Ordinal))
+        if (!IsPlainWindowsFileName(fileName)
+            || !fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
         {
             return $"\"{fileName}\" is not a valid automation file name.";
         }
@@ -243,14 +241,50 @@ public sealed class AutomationStore(
             return $"Could not save {fileName}: {ex.Message}";
         }
 
-        var updated = new Dictionary<string, string>(approvals.Read(), StringComparer.OrdinalIgnoreCase)
+        try
         {
-            [fileName] = HashOf(written),
-        };
+            var updated = new Dictionary<string, string>(approvals.Read(), StringComparer.OrdinalIgnoreCase)
+            {
+                [fileName] = HashOf(written),
+            };
 
-        approvals.Write(updated);
+            approvals.Write(updated);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            // The file is written but not approved, which is the safe side: it loads inert, and
+            // the ordinary approval flow can still approve it.
+            return $"Saved {fileName}, but its approval could not be recorded ({ex.Message}). "
+                 + "It will not run until you approve it.";
+        }
+
         return null;
     }
+
+    /// <summary>
+    /// Characters Windows refuses in a file name. Explicit rather than
+    /// <c>Path.GetInvalidFileNameChars()</c>, which on Linux is only NUL and '/', so the Linux CI
+    /// run would accept names a Windows install then cannot create.
+    /// </summary>
+    private static readonly SearchValues<char> WindowsForbidden = SearchValues.Create("<>:\"/\\|?*");
+
+    /// <summary>Device names Windows reserves regardless of extension.</summary>
+    private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    /// <summary>A bare file name Windows would accept, checked the same way on every platform.</summary>
+    private static bool IsPlainWindowsFileName(string? fileName) =>
+        !string.IsNullOrWhiteSpace(fileName)
+        && fileName.AsSpan().IndexOfAny(WindowsForbidden) < 0
+        && !fileName.Any(c => c < ' ')
+        && !fileName.EndsWith(' ')
+        && !fileName.EndsWith('.')
+        && fileName is not ("." or "..")
+        && !ReservedNames.Contains(fileName.Split('.')[0]);
 
     /// <summary>
     /// Switch an automation on or off without touching its approval.
