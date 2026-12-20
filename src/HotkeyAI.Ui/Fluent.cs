@@ -1016,7 +1016,10 @@ internal static class Fluent
         border.SetBinding(Border.BackgroundProperty, Templated(nameof(Control.Background)));
         border.SetBinding(Border.BorderBrushProperty, Templated(nameof(Control.BorderBrush)));
         border.SetBinding(Border.BorderThicknessProperty, Templated(nameof(Control.BorderThickness)));
-        border.SetBinding(Border.PaddingProperty, Templated(nameof(Control.Padding)));
+
+        // No padding on the shell: TextBoxBase already applies its Padding to the content host,
+        // and binding it here as well doubled it — every input was twice as tall and indented
+        // as it was meant to be.
 
         // PART_ContentHost is the name the TextBox looks for; without it the box renders but
         // never shows a caret or accepts text.

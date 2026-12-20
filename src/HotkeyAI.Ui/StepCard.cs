@@ -427,6 +427,12 @@ internal sealed class StepCard : GroupBorder
         }
 
         actionId = id;
+
+        if (picker is not null)
+        {
+            picker.SelectedValue = id;
+        }
+
         touchedFields.Clear();
         BuildFields();
         UpdateName();

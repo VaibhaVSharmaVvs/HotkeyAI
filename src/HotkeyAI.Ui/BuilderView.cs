@@ -652,7 +652,7 @@ internal sealed class BuilderView : Grid
 
         addButton.IsEnabled = CanAdd;
         limitRow.Visibility = CanAdd ? Visibility.Collapsed : Visibility.Visible;
-        limitText.Text = $"You've reached the limit of {limit.Value} steps.";
+        limitText.Text = $"You've reached the limit of {limit.Value} {(limit.Value == 1 ? "step" : "steps")}.";
         AutomationProperties.SetHelpText(addButton, CanAdd ? "" : limitText.Text);
 
         overLimit.Visibility = count > limit.Value ? Visibility.Visible : Visibility.Collapsed;
