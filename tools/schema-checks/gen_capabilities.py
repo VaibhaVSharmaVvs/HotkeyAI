@@ -100,7 +100,7 @@ if missing or extra:
     sys.exit(1)
 
 SKIP = {"type"}
-COMMON = {"id", "comment", "timeoutMs", "onError", "expect"}
+COMMON = {"id", "comment", "timeoutMs", "onError", "expect", "origin"}
 
 out = []
 w = out.append
@@ -135,7 +135,7 @@ w("Every action accepts these in addition to its own parameters:")
 w("")
 w("| Field | Type | Description |")
 w("|---|---|---|")
-for f in ["id", "comment", "timeoutMs", "onError", "expect"]:
+for f in ["id", "comment", "timeoutMs", "onError", "expect", "origin"]:
     node = defs["LaunchProcess"]["properties"].get(f)
     if node is None:
         continue
