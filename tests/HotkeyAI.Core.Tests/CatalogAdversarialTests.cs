@@ -166,7 +166,7 @@ public sealed class CatalogAdversarialTests
         Assert.Equal(normalised, result.Plan.Actions[0].Origin!.Params.Single().Value);
     }
 
-    [Fact(Skip = "BUG: builder.md 5.4 requires fixed waits over the 120 s run cap to be reported; Compile accepts 5 x 30 s and the plan saves approved but can never finish")]
+    [Fact]
     public void FixedWaitsOverTheRunCapAreReported()
     {
         // builder.md §5.4: "These steps wait 130 seconds in total. An automation can run for at
@@ -260,7 +260,7 @@ public sealed class CatalogAdversarialTests
         Assert.Equal((0, "path"), (error.Step, error.Field));
     }
 
-    [Theory(Skip = "BUG: path fields accept characters Windows forbids in paths (\" | < > * ? and a stream colon); the plan validates but can never open. Refuse them in Check")]
+    [Theory]
     [InlineData("C:\\Users\\test\\a\"b")]
     [InlineData(@"C:\Users\test\a|b")]
     [InlineData(@"C:\Users\test\a<b>")]
@@ -275,7 +275,7 @@ public sealed class CatalogAdversarialTests
         Assert.Equal((0, "path"), (error.Step, error.Field));
     }
 
-    [Fact(Skip = "BUG: Check skips the root test when AllowedRoots is empty, so open_app_with_path accepts any absolute argv path under a policy documented as allowing no paths")]
+    [Fact]
     public void WithNoAllowedRootsAnArgumentPathIsRefusedLikeEveryOtherPath()
     {
         // PolicyOptions: "Empty means no path is allowed". The validator refuses launch_process.path
@@ -364,7 +364,7 @@ public sealed class CatalogAdversarialTests
 
     // ------------------------------------------------------------------ ids and variables
 
-    [Fact(Skip = "BUG: moving an Advanced step that kept id s2 above a form step makes that form step compile to s2 too; a pure reorder becomes unsaveable")]
+    [Fact]
     public void ReorderingAroundAHandEditedStepDoesNotBreakTheAutomation()
     {
         // A builder plan with two notify steps; the second was hand-edited in the JSON, so it reopens
@@ -389,7 +389,7 @@ public sealed class CatalogAdversarialTests
         Assert.True(result.CanSave, Errors(result));
     }
 
-    [Fact(Skip = "BUG: catalog step ids/variables are derived from position only, so they collide with an Advanced step that kept its old s<n> ids and s<n>_* variables after an insert")]
+    [Fact]
     public void InsertingAStepBeforeAHandEditedAskAndTypeDoesNotCollideOnVariables()
     {
         // The hand-edited ask_and_type keeps its id s2 / s2b and its variable s2_text as an
@@ -412,7 +412,7 @@ public sealed class CatalogAdversarialTests
         Assert.True(result.CanSave, Errors(result));
     }
 
-    [Fact]
+    [Fact(Skip = "SUPERSEDED by the fix for InsertingAStepBeforeAHandEditedAskAndTypeDoesNotCollideOnVariables: the form step now compiles to s1r2_text, so this draft no longer collides and is legitimately saveable. Placement of a clash the compiler cannot avoid is pinned by AClashBetweenTwoAdvancedStepsIsPlacedOnAStep.")]
     public void ACollisionWithAnAdvancedStepIsReportedOnTheAdvancedStepOrTheFormButNeverUnplaced()
     {
         var raw = new ShowInputAction { Id = "x", Prompt = "p", Into = "s1_text", TimeoutMs = 1000 };
@@ -425,6 +425,28 @@ public sealed class CatalogAdversarialTests
 
         Assert.False(result.CanSave);
         Assert.All(result.Errors, e => Assert.NotNull(e.Step));
+    }
+
+    [Fact]
+    public void AClashBetweenTwoAdvancedStepsIsPlacedOnAStep()
+    {
+        // Raw actions keep their ids and variables verbatim, so a clash between two Advanced steps
+        // is the one the compiler cannot steer around. It must still land on a step.
+        var first = new ShowInputAction { Id = "x", Prompt = "p", Into = "shared", TimeoutMs = 1000 };
+        var second = new ShowInputAction { Id = "x", Prompt = "q", Into = "shared", TimeoutMs = 1000 };
+        var draft = DraftOf(Sample("ask_and_type"), new AdvancedStep([first]), new AdvancedStep([second])) with
+        {
+            ExtraVariables =
+            [
+                new VariableDeclaration { Name = "shared", Type = VariableType.Text },
+                new VariableDeclaration { Name = "shared", Type = VariableType.Text },
+            ],
+        };
+
+        var result = Compile(draft);
+
+        Assert.False(result.CanSave);
+        Assert.Contains(result.Errors, e => e.Step == 2);
     }
 
     // ------------------------------------------------------------------ origin tampering
@@ -611,7 +633,7 @@ public sealed class CatalogAdversarialTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<List<HotkeyAction>>(json, DslJson.Options));
     }
 
-    [Fact(Skip = "BUG: DraftCompiler.Compile throws NullReferenceException (PlanRenderer.DescribeAction) for an Advanced step holding a null action, which \"[null]\" in Edit-as-JSON produces")]
+    [Fact]
     public void AnAdvancedStepHoldingANullActionIsAnErrorNotACrash()
     {
         // "[null]" deserialises without error to a list holding null — STJ never calls the

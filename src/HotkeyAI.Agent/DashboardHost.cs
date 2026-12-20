@@ -929,6 +929,7 @@ internal sealed class DashboardHost(
                 Policy = policy,
                 MaxSteps = settings.Read().MaxSteps,
                 BaselineStepCount = BaselineSteps(replacingFileName),
+                MaxRunDuration = ExecutionLimits.Default.MaxDuration,
             });
 
         found.AddRange(compiled.Errors

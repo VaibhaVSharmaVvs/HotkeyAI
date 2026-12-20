@@ -157,4 +157,12 @@ public sealed class BuilderSaveTests : IDisposable
         Assert.NotNull(Store().SaveFromBuilderAndApprove(directory, fileName, Compiled(), false));
         Assert.Empty(approvals.Read());
     }
+
+    [Fact]
+    public void TheCompilersRunCapDefaultIsTheEnginesOwn()
+    {
+        // Core cannot reference ExecutionLimits, so the value is passed in; this keeps the default
+        // honest for any caller that does not pass it.
+        Assert.Equal(Execution.ExecutionLimits.Default.MaxDuration, new CompileOptions().MaxRunDuration);
+    }
 }

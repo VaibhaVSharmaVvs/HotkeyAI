@@ -20,6 +20,18 @@ public sealed record CompileOptions
     /// automation — but it may not grow past both.
     /// </summary>
     public int BaselineStepCount { get; init; }
+
+    /// <summary>
+    /// The engine's wall-clock cap on one run. Fixed waits adding up to more than this can never
+    /// finish, so they are refused at compile time.
+    /// </summary>
+    /// <remarks>
+    /// The value is owned by <c>ExecutionLimits.MaxDuration</c> in the engine, which Core cannot
+    /// reference — Core must stay below the engine. It is passed in rather than duplicated as a
+    /// policy bound: the agent hands over the engine's own value, and an engine test asserts this
+    /// default equals it, so the two cannot drift silently.
+    /// </remarks>
+    public TimeSpan MaxRunDuration { get; init; } = TimeSpan.FromSeconds(120);
 }
 
 /// <summary>How much of a step the engine can confirm worked.</summary>
@@ -137,6 +149,25 @@ public static class DraftCompiler
         var compiledSteps = new List<CompiledStep>();
         var total = 0;
         var capCrossed = false;
+        long fixedWaitMs = 0;
+
+        // Names an Advanced step already uses. A catalog step's positional ids and variables must
+        // steer around them: raw actions keep the ids they had, so after a reorder or insert the
+        // positional name a form step would take can already belong to one of them.
+        var takenIds = new HashSet<string>(StringComparer.Ordinal);
+        var takenVariables = new HashSet<string>(
+            (draft.ExtraVariables ?? []).Select(v => v.Name), StringComparer.Ordinal);
+
+        foreach (var advanced in steps.OfType<AdvancedStep>())
+        {
+            foreach (var action in Flatten(advanced.Actions ?? []))
+            {
+                if (action.Id is { Length: > 0 } id)
+                {
+                    takenIds.Add(id);
+                }
+            }
+        }
 
         for (var index = 0; index < steps.Count; index++)
         {
@@ -145,7 +176,7 @@ public static class DraftCompiler
             switch (steps[index])
             {
                 case CatalogStep catalog:
-                    var result = CompileStep(catalog, index, policy);
+                    var result = CompileAvoiding(catalog, index, policy, takenIds, takenVariables);
                     errors.AddRange(result.Errors);
                     primitives = result.Primitives;
 
@@ -158,6 +189,13 @@ public static class DraftCompiler
                         }
                     }
 
+                    break;
+
+                case AdvancedStep { Actions.Count: > 0 } advanced
+                    when HasNullAction(advanced.Actions):
+                    // "[null]" in the Edit-as-JSON box deserialises to a list holding null without
+                    // ever reaching the converter, so it arrives here rather than as a parse error.
+                    errors.Add(new(index, null, "This advanced step has an empty (null) entry. Remove it from the JSON."));
                     break;
 
                 case AdvancedStep { Actions.Count: > 0 } advanced:
@@ -189,6 +227,7 @@ public static class DraftCompiler
             var stepActions = primitives.Select(p => p.Action).ToList();
             var flat = Flatten(stepActions).ToList();
             total += flat.Count;
+            fixedWaitMs += stepActions.OfType<WaitAction>().Sum(w => (long)w.DurationMs);
 
             // Named here because the validator can only say the plan as a whole is too big, and
             // one form step can compile to several primitives — the user needs to know which step
@@ -218,6 +257,18 @@ public static class DraftCompiler
                 : verified == verifiable.Count ? StepVerification.Verified
                 : verified == 0 ? StepVerification.Unverified
                 : StepVerification.PartlyVerified));
+        }
+
+        // Only top-level fixed waits: they run unconditionally, so their sum is a floor on how long
+        // the run takes. A wait inside an if or a loop may or may not run, and is left to the engine.
+        if (fixedWaitMs > options.MaxRunDuration.TotalMilliseconds)
+        {
+            errors.Add(new(
+                null,
+                null,
+                $"These steps wait {fixedWaitMs / 1000m:0.###} seconds in total. An automation can "
+                + $"run for at most {options.MaxRunDuration.TotalSeconds:0.###} seconds, so this one "
+                + "could never finish. Shorten or remove a Wait step."));
         }
 
         variables.AddRange(draft.ExtraVariables ?? []);
@@ -386,7 +437,15 @@ public static class DraftCompiler
         };
 
         var step = new CatalogStep(entry.Id, values, keepGoing);
-        var result = CompileStep(step, origin.Step, policy);
+        // The prefix the step was compiled with is recoverable from its first id: s3, or s3r2 when
+        // s3 was taken. Anything else is not something this compiler wrote.
+        var prefix = PrefixOf(origin.Step);
+        if (actions[start].Id is { } id && IsAlternatePrefix(id, origin.Step))
+        {
+            prefix = id;
+        }
+
+        var result = CompileStep(step, origin.Step, policy, prefix);
 
         if (result.Primitives is not { } primitives
             || result.Errors.Count > 0
@@ -421,7 +480,72 @@ public static class DraftCompiler
         JsonSerializer.Serialize<HotkeyAction>(action, DslJson.Options);
 
     /// <summary>Check one catalog step's fields and build its primitives.</summary>
-    private static StepResult CompileStep(CatalogStep step, int index, PolicyOptions policy)
+    private static string PrefixOf(int index) =>
+        string.Create(CultureInfo.InvariantCulture, $"s{index + 1}");
+
+    private static string PrefixOf(int index, int attempt) =>
+        attempt <= 1
+            ? PrefixOf(index)
+            : string.Create(CultureInfo.InvariantCulture, $"s{index + 1}r{attempt}");
+
+    /// <summary><c>s{n}r{k}</c> with k ≥ 2: a prefix <see cref="CompileAvoiding"/> could have chosen.</summary>
+    private static bool IsAlternatePrefix(string id, int index)
+    {
+        var head = PrefixOf(index) + "r";
+        return id.StartsWith(head, StringComparison.Ordinal)
+            && int.TryParse(id.AsSpan(head.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var k)
+            && k >= 2
+            && string.Equals(PrefixOf(index, k), id, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Compile a catalog step under the first prefix in the fixed sequence s{n}, s{n}r2, s{n}r3, …
+    /// whose ids and variables are all free, then mark them taken.
+    /// </summary>
+    /// <remarks>
+    /// Deterministic: the same draft always picks the same prefix, so round trips and goldens hold.
+    /// With no clash — every plan the builder writes without hand edits — it is plain s{n}.
+    /// </remarks>
+    private static StepResult CompileAvoiding(
+        CatalogStep step,
+        int index,
+        PolicyOptions policy,
+        HashSet<string> takenIds,
+        HashSet<string> takenVariables)
+    {
+        const int attempts = 100;
+        StepResult result = CompileStep(step, index, policy, PrefixOf(index));
+
+        for (var attempt = 2; attempt <= attempts && result.Primitives is not null && Clashes(result); attempt++)
+        {
+            result = CompileStep(step, index, policy, PrefixOf(index, attempt));
+        }
+
+        // Out of attempts (a pathological draft): keep the last try, and let the validator report
+        // the duplicate against the step.
+        if (result.Primitives is { } primitives)
+        {
+            takenIds.UnionWith(Flatten(primitives.Select(p => p.Action)).Select(a => a.Id).OfType<string>());
+            takenVariables.UnionWith(result.Variables.Select(v => v.Name));
+        }
+
+        return result;
+
+        bool Clashes(StepResult candidate) =>
+            Flatten(candidate.Primitives!.Select(p => p.Action)).Any(a => a.Id is { } id && takenIds.Contains(id))
+            || candidate.Variables.Any(v => takenVariables.Contains(v.Name));
+    }
+
+    private static bool HasNullAction(IEnumerable<HotkeyAction?> actions) =>
+        actions.Any(a => a switch
+        {
+            null => true,
+            IfAction branch => HasNullAction(branch.Then ?? []) || HasNullAction(branch.Else ?? []),
+            ForEachAction loop => HasNullAction(loop.Body ?? []),
+            _ => false,
+        });
+
+    private static StepResult CompileStep(CatalogStep step, int index, PolicyOptions policy, string prefix)
     {
         var errors = new List<DraftError>();
         var raw = step.Values ?? new Dictionary<string, string>();
@@ -465,7 +589,7 @@ public static class DraftCompiler
             return new StepResult(null, [], values, errors);
         }
 
-        var context = new StepContext(index, values, step.KeepGoing, policy);
+        var context = new StepContext(index, values, step.KeepGoing, policy, prefix);
         var primitives = entry.Build(context).ToList();
 
         if (context.Errors.Count > 0 || primitives.Count == 0)
@@ -544,10 +668,22 @@ public static class DraftCompiler
                     return (text, "Choose a full path, such as C:\\Users\\you\\Documents.");
                 }
 
+                if (ForbiddenInPath(text) is { } bad)
+                {
+                    return (text, $"A Windows path cannot contain {bad}. Choose the file or folder again.");
+                }
+
                 // Checked here as well as by the validator because a path passed as an argument
-                // (open_app_with_path) is not a field the validator knows to treat as a path.
-                if (policy.AllowedRoots.Count > 0
-                    && !policy.AllowedRoots.Any(root => WindowsPath.IsUnder(text, root)))
+                // (open_app_with_path) is not a field the validator knows to treat as a path. No
+                // roots means no path is allowed (PolicyOptions.AllowedRoots), the same answer the
+                // validator and the run-time guard give.
+                if (policy.AllowedRoots.Count == 0)
+                {
+                    return (text, "No folders are allowed for automations on this machine, so a path "
+                                  + "cannot be used here.");
+                }
+
+                if (!policy.AllowedRoots.Any(root => WindowsPath.IsUnder(text, root)))
                 {
                     return (text, $"{text} is outside the folders automations may use ("
                                   + string.Join(", ", policy.AllowedRoots) + ").");
@@ -594,6 +730,36 @@ public static class DraftCompiler
             default:
                 return (text, null);
         }
+    }
+
+    /// <summary>
+    /// A character Windows refuses anywhere in a path, described for the user, or null. A colon is
+    /// allowed only as the drive separator; anywhere else it names an alternate data stream.
+    /// </summary>
+    /// <remarks>An explicit set rather than <c>Path.GetInvalidPathChars()</c>, which differs by OS.</remarks>
+    private static string? ForbiddenInPath(string path)
+    {
+        for (var i = 0; i < path.Length; i++)
+        {
+            var c = path[i];
+
+            if (c < ' ')
+            {
+                return "a control character";
+            }
+
+            if (c is '"' or '<' or '>' or '|' or '*' or '?')
+            {
+                return $"\"{c}\"";
+            }
+
+            if (c == ':' && !(i == 1 && char.IsAsciiLetter(path[0])))
+            {
+                return "\":\" except after the drive letter";
+            }
+        }
+
+        return null;
     }
 
     /// <summary>An absolute http or https address with a host and no whitespace.</summary>
@@ -663,10 +829,15 @@ public static class DraftCompiler
         return (step, best?.Field);
     }
 
-    private static IEnumerable<HotkeyAction> Flatten(IEnumerable<HotkeyAction> actions)
+    private static IEnumerable<HotkeyAction> Flatten(IEnumerable<HotkeyAction?> actions)
     {
         foreach (var action in actions)
         {
+            if (action is null)
+            {
+                continue;
+            }
+
             yield return action;
 
             var nested = action switch

@@ -503,12 +503,19 @@ public sealed class CatalogTests
     }
 
     [Fact]
-    public void AnIdClashBetweenAnAdvancedAndAFormStepIsPlacedOnTheLaterStep()
+    public void AFormStepSteersAroundAnIdAnAdvancedStepKept()
     {
+        // The raw action kept id "s2"; the form step now at position 2 takes the next free prefix
+        // in the fixed sequence instead of clashing, and reopens as a form from that id.
         var raw = new NotifyAction { Id = "s2", Message = "x" };
-        var error = Only(Compile(DraftOf(new AdvancedStep([raw]), Sample("wait"))));
+        var result = Compile(DraftOf(new AdvancedStep([raw]), Sample("wait")));
 
-        Assert.Equal(1, error.Step);
+        Assert.True(result.CanSave, string.Join("\n", result.Errors));
+        Assert.Equal("s2r2", result.Plan!.Actions[1].Id);
+
+        var reopened = DraftCompiler.Decompile(Parse(result.Json!), Policy);
+        Assert.IsType<CatalogStep>(reopened.Steps[1]);
+        Assert.Equal(result.Json, Compile(reopened).Json);
     }
 
     [Fact]
