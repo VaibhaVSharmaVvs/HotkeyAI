@@ -1,6 +1,6 @@
 Expect: clipboard equals
 
-Trigger    Ctrl + Alt + T
+Hotkey     Ctrl + Alt + T
 
 Steps
   1. [s1] Copy "exact" to the clipboard

@@ -67,6 +67,20 @@ internal static class KeyCapture
         return HotkeyChord.Normalise(chord);
     }
 
+    /// <summary>Whether the key pressed is a modifier on its own (Ctrl, Alt, Shift or Win).</summary>
+    /// <remarks>
+    /// Tells "still reaching for the main key" apart from "pressed a key the DSL has no name for",
+    /// so only the second gets a message.
+    /// </remarks>
+    public static bool IsModifier(KeyEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        return key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt
+            or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin;
+    }
+
     /// <summary>Whether this key press is the user backing out rather than choosing.</summary>
     /// <remarks>
     /// Escape on its own cancels. Escape with a modifier is a perfectly good chord, so the two

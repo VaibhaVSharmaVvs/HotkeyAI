@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using HotkeyAI.Core.Matching;
@@ -285,7 +284,7 @@ internal sealed class PickerWindow : OverlayWindow
         var leafStart = LeafStart(item);
         var stack = new StackPanel { Margin = new Thickness(4, 3, 4, 3) };
 
-        stack.Children.Add(Highlighted(
+        stack.Children.Add(Fluent.Highlighted(
             item[leafStart..],
             positions.Where(p => p >= leafStart).Select(p => p - leafStart).ToList(),
             Palette.Text,
@@ -293,55 +292,10 @@ internal sealed class PickerWindow : OverlayWindow
 
         if (leafStart > 0)
         {
-            stack.Children.Add(Highlighted(item, positions, Palette.Muted, fontSize: 11));
+            stack.Children.Add(Fluent.Highlighted(item, positions, Palette.Muted, fontSize: 11));
         }
 
         return stack;
-    }
-
-    private static TextBlock Highlighted(
-        string text, IReadOnlyList<int> positions, Brush foreground, double fontSize)
-    {
-        var block = new TextBlock
-        {
-            Foreground = foreground,
-            FontSize = fontSize,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        };
-
-        var marked = new HashSet<int>(positions);
-        var run = new System.Text.StringBuilder();
-        var runIsMatch = false;
-
-        void Flush()
-        {
-            if (run.Length == 0)
-            {
-                return;
-            }
-
-            block.Inlines.Add(runIsMatch
-                ? new Run(run.ToString()) { Foreground = Palette.Accent, FontWeight = FontWeights.Bold }
-                : new Run(run.ToString()));
-
-            run.Clear();
-        }
-
-        for (var i = 0; i < text.Length; i++)
-        {
-            var isMatch = marked.Contains(i);
-
-            if (isMatch != runIsMatch)
-            {
-                Flush();
-                runIsMatch = isMatch;
-            }
-
-            run.Append(text[i]);
-        }
-
-        Flush();
-        return block;
     }
 
     private static int LeafStart(string item)

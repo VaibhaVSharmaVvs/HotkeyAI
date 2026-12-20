@@ -1,7 +1,7 @@
 Payload disclosure
 Pins that a long, shell-shaped payload is shown in full in the preview. The renderer used to elide this at 60 characters, and the executor deliberately never logs typed text, so anything longer appeared nowhere at all.
 
-Trigger    Ctrl + Alt + Shift + F8
+Hotkey     Ctrl + Alt + Shift + F8
 
 Steps
   1. [s1] Type 112 characters into the focused window (shown below)

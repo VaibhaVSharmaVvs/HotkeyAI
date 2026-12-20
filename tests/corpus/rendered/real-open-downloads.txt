@@ -1,6 +1,6 @@
 Open Downloads
 
-Trigger    Ctrl + Alt + E
+Hotkey     Ctrl + Alt + E
 
 Steps
   1. [s1] Open C:\Corpus\Downloads with its default application

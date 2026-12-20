@@ -1,6 +1,6 @@
 Condition: any of
 
-Trigger    Ctrl + Alt + Shift + C
+Hotkey     Ctrl + Alt + Shift + C
 
 Steps
   1. [s1] If process "Code" is running or process "devenv" is running

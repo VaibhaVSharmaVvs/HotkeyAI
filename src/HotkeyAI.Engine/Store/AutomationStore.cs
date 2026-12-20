@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -164,6 +165,126 @@ public sealed class AutomationStore(
 
         approvals.Write(updated);
     }
+
+    /// <summary>
+    /// Save a plan built in the in-app builder, and approve exactly the content written.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Save-is-approval, builder path only</b> (<c>docs/direction-user-first.md</c> §5). The user
+    /// has just built and read this automation in the app's own form, with its preview beside it,
+    /// so signing it on save is honest; asking them to approve their own form a second time would
+    /// train exactly the click-through that makes the approval prompt worthless. This is a change
+    /// to how safety control 4 is worded, kept in this one method so it can be reviewed or
+    /// reverted in isolation. Every other way in — a pasted plan, the folder watcher, the CLI —
+    /// still goes through <see cref="Approve"/> after a person reads the preview, exactly as before.
+    /// </para>
+    /// <para>
+    /// Approval is recorded against the hash of the content this method wrote, never against a
+    /// re-read of the file. Anything that rewrites the file afterwards — the dropper this gate
+    /// exists to stop — produces different content, which classifies as changed and stays inert.
+    /// </para>
+    /// <para>
+    /// Version history needs nothing extra: the agent captures a version whenever it reloads and
+    /// finds new content, as it does for any other write.
+    /// </para>
+    /// </remarks>
+    /// <param name="directory">The automations folder.</param>
+    /// <param name="fileName">A bare file name ending in <c>.json</c>.</param>
+    /// <param name="content">The compiled plan, exactly as it should be on disk.</param>
+    /// <param name="replaceExisting">
+    /// True to overwrite an existing automation (editing it), false to create a new one. Each
+    /// refuses the other case, so an edit cannot silently create a file and a new automation
+    /// cannot silently overwrite one.
+    /// </param>
+    /// <returns>Null on success, or why nothing was saved.</returns>
+    public string? SaveFromBuilderAndApprove(
+        string directory, string fileName, string content, bool replaceExisting)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(content);
+
+        if (!IsPlainWindowsFileName(fileName)
+            || !fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"\"{fileName}\" is not a valid automation file name.";
+        }
+
+        var validation = PlanValidator.Validate(content, this.policy);
+        if (!validation.IsValid)
+        {
+            return string.Join(Environment.NewLine, validation.Errors.Take(5).Select(e => e.ToString()));
+        }
+
+        var path = Path.Combine(directory, fileName);
+        var exists = File.Exists(path);
+
+        if (replaceExisting && !exists)
+        {
+            return $"{fileName} is no longer in the automations folder.";
+        }
+
+        if (!replaceExisting && exists)
+        {
+            return $"{fileName} already exists. Give the automation a different name.";
+        }
+
+        var written = content.Trim() + Environment.NewLine;
+
+        try
+        {
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(path, written);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"Could not save {fileName}: {ex.Message}";
+        }
+
+        try
+        {
+            var updated = new Dictionary<string, string>(approvals.Read(), StringComparer.OrdinalIgnoreCase)
+            {
+                [fileName] = HashOf(written),
+            };
+
+            approvals.Write(updated);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            // The file is written but not approved, which is the safe side: it loads inert, and
+            // the ordinary approval flow can still approve it.
+            return $"Saved {fileName}, but its approval could not be recorded ({ex.Message}). "
+                 + "It will not run until you approve it.";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Characters Windows refuses in a file name. Explicit rather than
+    /// <c>Path.GetInvalidFileNameChars()</c>, which on Linux is only NUL and '/', so the Linux CI
+    /// run would accept names a Windows install then cannot create.
+    /// </summary>
+    private static readonly SearchValues<char> WindowsForbidden = SearchValues.Create("<>:\"/\\|?*");
+
+    /// <summary>Device names Windows reserves regardless of extension.</summary>
+    private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    /// <summary>A bare file name Windows would accept, checked the same way on every platform.</summary>
+    private static bool IsPlainWindowsFileName(string? fileName) =>
+        !string.IsNullOrWhiteSpace(fileName)
+        && fileName.AsSpan().IndexOfAny(WindowsForbidden) < 0
+        && !fileName.Any(c => c < ' ')
+        && !fileName.EndsWith(' ')
+        && !fileName.EndsWith('.')
+        && fileName is not ("." or "..")
+        && !ReservedNames.Contains(fileName.Split('.')[0]);
 
     /// <summary>
     /// Switch an automation on or off without touching its approval.

@@ -29,7 +29,12 @@ namespace HotkeyAI.Ui;
 /// </remarks>
 internal sealed class ChordField : Border
 {
+    private const string OptionalHelp = "Optional. Leave it unset and the plan can name one later.";
+    private const string RequiredHelp = "Required. Choose Set hotkey, then press the keys together.";
+
     private readonly IDashboardHost host;
+    private readonly string fileName;
+    private readonly bool required;
     private readonly TextBlock display;
     private readonly TextBlock verdict;
     private readonly Button trigger;
@@ -37,9 +42,19 @@ internal sealed class ChordField : Border
     private IDisposable? suspension;
     private bool listening;
 
-    internal ChordField(IDashboardHost host)
+    /// <summary>Create the field.</summary>
+    /// <param name="host">Where availability is asked.</param>
+    /// <param name="fileName">
+    /// The automation being edited, or empty for a new one. Passed to
+    /// <see cref="IDashboardHost.CheckHotkey"/> so an automation's own hotkey is not reported as
+    /// taken by itself.
+    /// </param>
+    /// <param name="required">Whether the idle help says a hotkey is required (the builder).</param>
+    internal ChordField(IDashboardHost host, string fileName = "", bool required = false)
     {
         this.host = host;
+        this.fileName = fileName;
+        this.required = required;
 
         display = new TextBlock
         {
@@ -62,7 +77,7 @@ internal sealed class ChordField : Border
 
         trigger = new Button
         {
-            Content = "Set combination",
+            Content = "Set hotkey",
             Foreground = Palette.Accent,
             FontSize = 12.5,
             Padding = new Thickness(12, 6, 12, 6),
@@ -75,7 +90,7 @@ internal sealed class ChordField : Border
 
         verdict = new TextBlock
         {
-            Text = "Optional. Leave it unset and the plan can name one later.",
+            Text = IdleHelp,
             Foreground = Palette.Muted,
             FontSize = 11.5,
             TextWrapping = TextWrapping.Wrap,
@@ -104,21 +119,61 @@ internal sealed class ChordField : Border
         // that started this, so nothing needs moving.
         trigger.PreviewKeyDown += OnKey;
         trigger.LostKeyboardFocus += (_, _) => Release();
+        UpdateName();
     }
 
     /// <summary>The captured combination, or null if the user has not set one.</summary>
     internal IReadOnlyList<KeyName>? Chord { get; private set; }
+
+    /// <summary>The last availability answer for <see cref="Chord"/>, or null if none was asked.</summary>
+    internal HotkeyAvailability? Availability { get; private set; }
+
+    /// <summary>Whether every hotkey is suspended right now because this is listening.</summary>
+    internal bool IsListening => listening;
+
+    /// <summary>Raised when <see cref="Chord"/> changes because the user pressed a combination.</summary>
+    internal event Action? Changed;
+
+    /// <summary>The button, for focusing it from outside.</summary>
+    internal Button Button => trigger;
+
+    private string IdleHelp => required ? RequiredHelp : OptionalHelp;
 
     /// <summary>Forget the combination and stop listening. For clearing the form after a save.</summary>
     internal void Reset()
     {
         Release();
         Chord = null;
+        Availability = null;
         display.Text = "None";
         display.Foreground = Palette.Muted;
-        verdict.Text = "Optional. Leave it unset and the plan can name one later.";
+        verdict.Text = IdleHelp;
         verdict.Foreground = Palette.Muted;
+        trigger.Content = "Set hotkey";
+        UpdateName();
     }
+
+    /// <summary>
+    /// Show a combination that was set elsewhere (an opened automation, or the builder handing
+    /// its hotkey to the paste view), and say whether it is available.
+    /// </summary>
+    internal void SetChord(IReadOnlyList<KeyName>? keys)
+    {
+        Release();
+
+        if (keys is not { Count: > 0 })
+        {
+            Reset();
+            return;
+        }
+
+        Show(keys);
+        trigger.Content = "Change";
+        UpdateName();
+    }
+
+    /// <summary>Stop listening and give every hotkey back. Safe to call when not listening.</summary>
+    internal void StopListening() => Release();
 
     private void Listen()
     {
@@ -133,7 +188,7 @@ internal sealed class ChordField : Border
         trigger.Content = "Listening…";
         display.Text = "Press now";
         display.Foreground = Palette.Accent;
-        verdict.Text = "Hold the modifiers and press a key. Esc stops listening.";
+        verdict.Text = "Hold Ctrl, Alt, Shift or Win and press a key. Esc stops listening.";
         verdict.Foreground = Palette.Muted;
 
         // Usually already focused, since a click is what got here — but not when the button is
@@ -151,13 +206,23 @@ internal sealed class ChordField : Border
         listening = false;
         suspension?.Dispose();
         suspension = null;
-        trigger.Content = Chord is null ? "Set combination" : "Change";
+        trigger.Content = Chord is null ? "Set hotkey" : "Change";
 
         if (Chord is null)
         {
             display.Text = "None";
             display.Foreground = Palette.Muted;
+            verdict.Text = IdleHelp;
+            verdict.Foreground = Palette.Muted;
         }
+        else if (Availability is { } known)
+        {
+            // Listening replaced the verdict with instructions; put the answer back.
+            display.Text = PlanRenderer.DescribeTrigger(new HotkeyAI.Core.Dsl.Trigger { Keys = Chord });
+            ShowVerdict(known);
+        }
+
+        UpdateName();
     }
 
     private void OnKey(object sender, KeyEventArgs e)
@@ -179,6 +244,15 @@ internal sealed class ChordField : Border
 
         if (KeyCapture.Read(e) is not { } chord)
         {
+            if (!KeyCapture.IsModifier(e))
+            {
+                // A real key the DSL has no name for (F13, a media key). Ignoring it silently
+                // looked like the field had stopped working.
+                verdict.Text = "That key can't be used in a hotkey. Try a letter, a number or F1–F12.";
+                verdict.Foreground = Palette.Warning;
+                return;
+            }
+
             // Modifiers only so far. Showing them keeps the field responsive while the user is
             // still reaching for the third key.
             display.Text = Describe(Held());
@@ -186,22 +260,54 @@ internal sealed class ChordField : Border
             return;
         }
 
+        // Kept either way. A taken combination is still what the user asked for — the paste view
+        // keeps it for the prompt, and the builder refuses to save it rather than to hold it.
+        Show(chord);
+        Release();
+        Changed?.Invoke();
+    }
+
+    private void Show(IReadOnlyList<KeyName> chord)
+    {
         display.Text = PlanRenderer.DescribeTrigger(new HotkeyAI.Core.Dsl.Trigger { Keys = chord });
 
-        // Checked here rather than on save. An empty file name matches no automation, so this is
-        // the availability question for a combination nothing owns yet — which is exactly the
-        // question being asked.
-        var availability = host.CheckHotkey("", chord);
+        // Checked here rather than on save. The file name being edited is passed, so its own
+        // current hotkey reads as available; an empty name matches no automation.
+        HotkeyAvailability availability;
 
+        try
+        {
+            availability = host.CheckHotkey(fileName, chord);
+        }
+#pragma warning disable CA1031 // A failed probe must read as unknown, not take the window down.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            availability = new HotkeyAvailability(false, $"Could not check this hotkey: {ex.Message}");
+        }
+
+        Chord = chord;
+        Availability = availability;
+        ShowVerdict(availability);
+    }
+
+    private void ShowVerdict(HotkeyAvailability availability)
+    {
         verdict.Text = availability.Message;
         verdict.Foreground = availability.CanBind ? Palette.Good : Palette.Danger;
         display.Foreground = availability.CanBind ? Palette.Text : Palette.Danger;
+    }
 
-        // Kept either way. A taken combination is still what the user asked for, and the plan is
-        // going to Claude Code before it runs — refusing to even hold it would mean retyping the
-        // description to try a different key.
-        Chord = chord;
-        Release();
+    /// <summary>Keep the button's accessible name saying what is set, not just "Change".</summary>
+    private void UpdateName()
+    {
+        var current = Chord is { Count: > 0 } keys
+            ? PlanRenderer.DescribeTrigger(new HotkeyAI.Core.Dsl.Trigger { Keys = keys })
+            : "none";
+
+        System.Windows.Automation.AutomationProperties.SetName(
+            trigger, listening ? "Hotkey: listening" : $"Hotkey: {current}. {trigger.Content}");
+        System.Windows.Automation.AutomationProperties.SetHelpText(trigger, verdict.Text);
     }
 
     private static List<KeyName> Held()

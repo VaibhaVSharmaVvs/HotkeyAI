@@ -1,6 +1,6 @@
 On error: continue
 
-Trigger    Ctrl + Alt + Shift + T
+Hotkey     Ctrl + Alt + Shift + T
 
 Steps
   1. [s1] Focus the window with process "nothing-here"

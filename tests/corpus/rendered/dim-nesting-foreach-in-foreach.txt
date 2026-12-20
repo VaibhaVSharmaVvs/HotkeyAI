@@ -1,6 +1,6 @@
 Nesting: foreach inside foreach
 
-Trigger    Ctrl + Alt + Shift + G
+Hotkey     Ctrl + Alt + Shift + G
 Variables  outer: pathList, o: path, i: path, hit: boolean
 
 Steps

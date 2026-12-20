@@ -1,6 +1,6 @@
 Template: path properties
 
-Trigger    Ctrl + Alt + Shift + H
+Hotkey     Ctrl + Alt + Shift + H
 Variables  files: pathList, one: path
 
 Steps

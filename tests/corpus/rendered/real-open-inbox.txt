@@ -1,7 +1,7 @@
 Open Inbox
 Opens mail and puts it in front.
 
-Trigger    Ctrl + Alt + A
+Hotkey     Ctrl + Alt + A
 
 Steps
   1. [s1] Launch outlook

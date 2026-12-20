@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "name": "Play Spotify",
+  "description": "Opens Spotify, gives it a moment to accept media keys, then presses Play. Built with the in-app builder: three steps, four actions. The origin on each step's first action is what lets the builder reopen it as a form.",
+  "trigger": {
+    "type": "hotkey",
+    "keys": ["CTRL", "SHIFT", "P"]
+  },
+  "variables": [],
+  "actions": [
+    {
+      "type": "launch_process",
+      "id": "s1",
+      "origin": {
+        "catalog": "open_app",
+        "version": 1,
+        "step": 0,
+        "params": [
+          { "name": "app", "value": "spotify" },
+          { "name": "waitUntilReady", "value": "true" }
+        ]
+      },
+      "app": "spotify",
+      "argv": [],
+      "timeoutMs": 15000,
+      "onError": "abort",
+      "expect": { "type": "process_running", "processName": "Spotify", "withinMs": 15000 }
+    },
+    {
+      "type": "wait_for_window",
+      "id": "s1b",
+      "selector": { "processName": "Spotify" },
+      "timeoutMs": 20000,
+      "onError": "abort",
+      "expect": { "type": "window_exists", "selector": { "processName": "Spotify" } }
+    },
+    {
+      "type": "wait",
+      "id": "s2",
+      "origin": {
+        "catalog": "wait",
+        "version": 1,
+        "step": 1,
+        "params": [{ "name": "seconds", "value": "1.5" }]
+      },
+      "durationMs": 1500,
+      "onError": "abort"
+    },
+    {
+      "type": "send_appcommand",
+      "id": "s3",
+      "origin": {
+        "catalog": "media_play_pause",
+        "version": 1,
+        "step": 2,
+        "params": []
+      },
+      "command": "media_play_pause",
+      "onError": "abort"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 Predicate: variable equals
 
-Trigger    Ctrl + Alt + Z
+Hotkey     Ctrl + Alt + Z
 Variables  answer: text
 
 Steps

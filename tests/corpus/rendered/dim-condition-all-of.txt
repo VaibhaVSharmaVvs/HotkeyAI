@@ -1,6 +1,6 @@
 Condition: all of
 
-Trigger    Ctrl + Alt + Shift + B
+Hotkey     Ctrl + Alt + Shift + B
 
 Steps
   1. [s1] If process "Code" is running and C:\Corpus\src does exist

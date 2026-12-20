@@ -1,6 +1,6 @@
 Send keys: chords and repeat
 
-Trigger    Ctrl + Alt + Shift + W
+Hotkey     Ctrl + Alt + Shift + W
 
 Steps
   1. [s1] Press Ctrl + S in the focused window

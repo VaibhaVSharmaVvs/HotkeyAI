@@ -1,6 +1,6 @@
 Open Screenshots
 
-Trigger    Ctrl + Alt + L
+Hotkey     Ctrl + Alt + L
 Variables  there: boolean
 
 Steps

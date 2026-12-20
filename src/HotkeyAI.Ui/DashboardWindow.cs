@@ -50,6 +50,19 @@ public sealed class DashboardWindow : Window
     private Grid listView = new();
     private FrameworkElement newView = new Grid();
     private ChordField? chord;
+    private readonly Grid root = new();
+
+    /// <summary>The builder, while one is open. One per visit; thrown away on leaving.</summary>
+    private BuilderView? builder;
+
+    /// <summary>The paste view's caption under its title, and its scroller, for landing on paste.</summary>
+    private ScrollViewer? authoringScroller;
+
+    /// <summary>Row cards by file name, from the last refresh, for scrolling to a saved one.</summary>
+    private readonly Dictionary<string, Border> rowCards = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Set once the user has confirmed discarding, so the second Close goes through.</summary>
+    private bool closeConfirmed;
 
     /// <summary>
     /// Which rows are open, by file name.
@@ -120,12 +133,23 @@ public sealed class DashboardWindow : Window
         newView = Authoring();
         newView.Visibility = Visibility.Collapsed;
 
-        var root = new Grid();
         root.Children.Add(listView);
         root.Children.Add(newView);
 
         Content = root;
         Loaded += (_, _) => Refresh();
+        KeyDown += OnWindowKey;
+        Closing += OnClosing;
+
+        // Every hotkey comes back when the window stops being the one you are typing into, even
+        // if focus never left the hotkey field.
+        Deactivated += (_, _) =>
+        {
+            builder?.ReleaseCapture();
+            chord?.StopListening();
+        };
+
+        Closed += (_, _) => builder?.Detach();
 
         SourceInitialized += (_, _) => HotkeyAI.Windows.WindowTheme.UseDarkTitleBar(
             new System.Windows.Interop.WindowInteropHelper(this).Handle);
@@ -171,6 +195,7 @@ public sealed class DashboardWindow : Window
     private void Refresh()
     {
         list.Children.Clear();
+        rowCards.Clear();
 
         var entries = host.Load();
         var query = search.Text;
@@ -181,7 +206,7 @@ public sealed class DashboardWindow : Window
 
         if (entries.Count == 0)
         {
-            list.Children.Add(Empty("No hotkeys yet. Add one below to get started."));
+            list.Children.Add(Empty("No automations yet. Choose New automation to build your first one."));
         }
         else if (shown.Count == 0)
         {
@@ -192,7 +217,9 @@ public sealed class DashboardWindow : Window
 
         foreach (var entry in shown)
         {
-            list.Children.Add(Row(entry));
+            var row = Row(entry);
+            rowCards[entry.FileName] = row;
+            list.Children.Add(row);
         }
 
         refreshing = true;
@@ -224,7 +251,7 @@ public sealed class DashboardWindow : Window
         // have — size, weight and colour — which is where most of it lives anyway.
         var title = new TextBlock
         {
-            Text = "Hotkeys",
+            Text = "Automations",
             FontSize = 26,
             FontWeight = FontWeights.SemiBold,
             Foreground = Palette.Text,
@@ -234,7 +261,7 @@ public sealed class DashboardWindow : Window
         Grid.SetColumn(title, 0);
         top.Children.Add(title);
 
-        var field = Fluent.SearchBox(search, "Search by name or combination");
+        var field = Fluent.SearchBox(search, "Search by name or hotkey");
         field.Margin = new Thickness(24, 0, 0, 0);
 
         // A fixed width, not a maximum. Left to size itself the field is as wide as whatever is
@@ -275,7 +302,8 @@ public sealed class DashboardWindow : Window
 
         // The primary action of this window, so it is the one filled button on the screen and it
         // leads the toolbar.
-        var add = Fluent.Primary("New hotkey", Fluent.Add, ShowNew);
+        var add = Fluent.Primary("New automation", Fluent.Add, ShowBuilderNew);
+        add.ToolTip = "Build a new automation (Ctrl+N)";
         add.Margin = new Thickness(0, 0, 14, 0);
         actions.Children.Add(add);
 
@@ -287,6 +315,9 @@ public sealed class DashboardWindow : Window
             tooltip: "Open the automations folder"));
         actions.Children.Add(Fluent.IconButton(
             Fluent.Document, "Log", host.OpenLog, tooltip: "Open today's log"));
+        actions.Children.Add(Fluent.IconButton(
+            Fluent.Setting, "Settings", () => SettingsDialog.Show(this, host),
+            tooltip: "Builder settings"));
 
         Grid.SetColumn(actions, 0);
         bar.Children.Add(actions);
@@ -424,8 +455,8 @@ public sealed class DashboardWindow : Window
             entry.IsEnabled,
             on => Toggle(entry, on),
             entry.IsEnabled
-                ? "On — pressing the combination runs it"
-                : "Off — the combination does nothing");
+                ? "On — pressing the hotkey runs it"
+                : "Off — the hotkey does nothing");
 
         toggle.Margin = new Thickness(8, 0, 4, 0);
         Grid.SetColumn(toggle, 3);
@@ -531,7 +562,7 @@ public sealed class DashboardWindow : Window
             Margin = new Thickness(12, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = System.Windows.Input.Cursors.Hand,
-            ToolTip = "Change this combination",
+            ToolTip = "Change this hotkey",
             Template = KeycapTemplate(),
         };
 
@@ -663,6 +694,16 @@ public sealed class DashboardWindow : Window
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(12, 0, 0, 0),
         };
+
+        // Edit first: it is the most common reason to open a row. Only for approved automations,
+        // because saving from the builder approves what it saves — a dropped, unread file goes
+        // through Review first, and the host refuses to open one regardless.
+        if (!entry.NeedsApproval)
+        {
+            actions.Children.Add(Fluent.IconButton(
+                Fluent.Edit, "Edit", () => ShowBuilderEdit(entry), null,
+                "Change its name, hotkey or steps"));
+        }
 
         if (entry.NeedsApproval)
         {
@@ -1034,7 +1075,7 @@ public sealed class DashboardWindow : Window
                 Refresh();
 
                 said.Text = "Copied. Paste it into Claude Code in the Hotkey AI repository, then "
-                    + "bring the corrected JSON back to New hotkey below.";
+                    + "paste the corrected plan into New automation › Paste a plan.";
             }
 #pragma warning disable CA1031 // The clipboard is genuinely flaky; another app can hold it open.
             catch (Exception ex)
@@ -1072,28 +1113,35 @@ public sealed class DashboardWindow : Window
             Margin = new Thickness(0, 0, 0, 18),
         };
 
-        var back = Fluent.GlyphButton(Fluent.Back, "Back to the list", ShowList, Palette.Text);
+        var back = Fluent.GlyphButton(Fluent.Back, "Back", BackFromAuthoring, Palette.Text);
         back.Margin = new Thickness(0, 0, 12, 0);
         top.Children.Add(back);
 
         top.Children.Add(new TextBlock
         {
-            Text = "New hotkey",
+            Text = "Describe it with AI",
             FontSize = 26,
             FontWeight = FontWeights.SemiBold,
             Foreground = Palette.Text,
             VerticalAlignment = VerticalAlignment.Center,
         });
 
-        Grid.SetRow(top, 0);
-        page.Children.Add(top);
+        var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
+        top.Margin = new Thickness(0, 0, 0, 8);
+        heading.Children.Add(top);
+        heading.Children.Add(Fluent.Caption(
+            "AI writes a plan from your description. You paste it back here, and you approve it "
+            + "in the list before it can run."));
+
+        Grid.SetRow(heading, 0);
+        page.Children.Add(heading);
 
         var form = new StackPanel();
 
         form.Children.Add(Step(1, "Describe what it should do"));
         form.Children.Add(description);
 
-        form.Children.Add(Step(2, "Choose the combination"));
+        form.Children.Add(Step(2, "Choose the hotkey"));
         form.Children.Add(chord);
 
         var prompt = new StackPanel
@@ -1108,7 +1156,7 @@ public sealed class DashboardWindow : Window
 
         form.Children.Add(prompt);
 
-        form.Children.Add(Step(3, "Paste the JSON it gives you"));
+        form.Children.Add(Step(3, "Paste the plan it gives you"));
         form.Children.Add(pasted);
 
         var actions = new StackPanel
@@ -1138,6 +1186,7 @@ public sealed class DashboardWindow : Window
         scroller.Resources.Add(typeof(ScrollBar), Fluent.SlimScrollBar());
         Grid.SetRow(scroller, 1);
         page.Children.Add(scroller);
+        authoringScroller = scroller;
 
         return page;
     }
@@ -1183,19 +1232,228 @@ public sealed class DashboardWindow : Window
         return row;
     }
 
-    /// <summary>Slide to the authoring screen.</summary>
-    private void ShowNew()
+    // ------------------------------------------------------------------ builder navigation
+
+    /// <summary>Open the builder on a new automation.</summary>
+    private void ShowBuilderNew() => OpenBuilder(null, null, 0, isEnabled: true);
+
+    /// <summary>Open the builder on an existing, approved automation.</summary>
+    private void ShowBuilderEdit(DashboardEntry entry)
     {
-        Slide(from: listView, to: newView, forward: true);
-        Dispatcher.BeginInvoke(new Action(() => description.Focus()),
+        DraftLoadResult loaded;
+
+        try
+        {
+            loaded = host.LoadDraft(entry.FileName);
+        }
+#pragma warning disable CA1031 // Reported on the status line; the list stays usable.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            Say($"{entry.Name} couldn't be opened: {ex.Message}");
+            return;
+        }
+
+        if (loaded.Draft is null)
+        {
+            Say($"{entry.Name}: {loaded.Problem ?? "couldn't be opened in the builder."}");
+            return;
+        }
+
+        OpenBuilder(entry.FileName, loaded.Draft, loaded.AdvancedSteps, entry.IsEnabled);
+    }
+
+    private void OpenBuilder(string? fileName, BuilderDraft? draft, int advancedSteps, bool isEnabled)
+    {
+        BuilderContext context;
+
+        try
+        {
+            context = new BuilderContext(
+                host.BuilderActions(),
+                host.BuilderApps(),
+                host.AllowedRoots(),
+                () => builder?.DescribeWithAi());
+        }
+#pragma warning disable CA1031 // Reported on the status line; the list stays usable.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            Say($"The builder couldn't open: {ex.Message}");
+            return;
+        }
+
+        // A builder left over from an earlier visit is still in the tree, collapsed; drop it.
+        foreach (var old in root.Children.OfType<BuilderView>().ToList())
+        {
+            old.Detach();
+            root.Children.Remove(old);
+        }
+
+        builder = new BuilderView(
+            this,
+            host,
+            context,
+            new BuilderExits(LeaveBuilder, OnBuilderSaved, ShowAuthoring),
+            fileName,
+            draft,
+            advancedSteps,
+            isEnabled);
+
+        builder.Visibility = Visibility.Collapsed;
+        root.Children.Add(builder);
+        Slide(from: listView, to: builder, forward: true);
+        builder.FocusStart();
+    }
+
+    /// <summary>Back from the builder to the list, once leaving is confirmed.</summary>
+    private void LeaveBuilder()
+    {
+        if (builder is not { } leaving)
+        {
+            return;
+        }
+
+        builder = null;
+        leaving.Detach();
+        Slide(from: leaving, to: listView, forward: false);
+        Refresh();
+    }
+
+    /// <summary>The builder saved: back to the list, showing which one and what it does now.</summary>
+    private void OnBuilderSaved(string fileName, string name, IReadOnlyList<HotkeyAI.Core.Dsl.KeyName> hotkey)
+    {
+        var wasNew = builder?.FileName is null;
+
+        if (builder is { } leaving)
+        {
+            builder = null;
+            Slide(from: leaving, to: listView, forward: false);
+        }
+
+        Refresh();
+
+        var entry = host.Load().FirstOrDefault(e =>
+            string.Equals(e.FileName, fileName, StringComparison.OrdinalIgnoreCase));
+
+        var keys = hotkey.Count > 0
+            ? HotkeyAI.Core.PlanRenderer.DescribeTrigger(new HotkeyAI.Core.Dsl.Trigger { Keys = hotkey })
+            : "its hotkey";
+
+        // Said from what the list now reports, not from what Save was expected to do.
+        Say(entry switch
+        {
+            { IsEnabled: true } when wasNew => $"{name} saved and turned on. Press {keys} to run it.",
+            { IsEnabled: true } => $"{name} saved. Press {keys} to run the new version.",
+            { IsEnabled: false } => $"{name} saved. It's switched off, so {keys} does nothing until you switch it on.",
+            _ => $"{name} saved.",
+        });
+
+        if (rowCards.TryGetValue(fileName, out var card))
+        {
+            card.BringIntoView();
+            Tint(card, Palette.RaisedHover);
+
+            var back = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(450),
+            };
+
+            back.Tick += (_, _) =>
+            {
+                back.Stop();
+                Tint(card, Palette.Raised);
+            };
+
+            back.Start();
+        }
+    }
+
+    /// <summary>
+    /// Slide to "Describe it with AI", carrying the hotkey set so far. Back returns to the builder
+    /// with its draft intact.
+    /// </summary>
+    private void ShowAuthoring(bool paste, IReadOnlyList<HotkeyAI.Core.Dsl.KeyName>? keys)
+    {
+        chord?.SetChord(keys);
+
+        FrameworkElement from = builder is { Visibility: Visibility.Visible } open ? open : listView;
+        Slide(from: from, to: newView, forward: true);
+
+        Dispatcher.BeginInvoke(
+            new Action(() =>
+            {
+                var target = paste ? pasted : description;
+                target.BringIntoView();
+                target.Focus();
+            }),
             System.Windows.Threading.DispatcherPriority.Input);
     }
 
-    /// <summary>Slide back to the list.</summary>
+    /// <summary>Back from "Describe it with AI": to the builder if one is open, else the list.</summary>
+    private void BackFromAuthoring()
+    {
+        chord?.StopListening();
+
+        if (builder is { } open)
+        {
+            Slide(from: newView, to: open, forward: false);
+            return;
+        }
+
+        Slide(from: newView, to: listView, forward: false);
+        Refresh();
+    }
+
+    /// <summary>Slide back to the list after saving a pasted plan. The builder is done with too.</summary>
     private void ShowList()
     {
         Slide(from: newView, to: listView, forward: false);
+
+        if (builder is { } done)
+        {
+            builder = null;
+            done.Detach();
+            done.Visibility = Visibility.Collapsed;
+        }
+
         Refresh();
+    }
+
+    private void OnWindowKey(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.N
+            && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control
+            && builder is null
+            && listView.Visibility == Visibility.Visible
+            && newView.Visibility != Visibility.Visible)
+        {
+            e.Handled = true;
+            ShowBuilderNew();
+        }
+    }
+
+    /// <summary>Closing with unsaved builder changes asks first, like Back does.</summary>
+    private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (closeConfirmed || builder is not { IsDirty: true } open)
+        {
+            builder?.ReleaseCapture();
+            chord?.StopListening();
+            return;
+        }
+
+        e.Cancel = true;
+
+        // Asked after Closing returns: a modal dialog inside the Closing handler re-enters it.
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (open.ConfirmDiscard())
+            {
+                closeConfirmed = true;
+                Close();
+            }
+        }));
     }
 
     /// <summary>

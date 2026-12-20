@@ -1,6 +1,6 @@
 Expect: path exists
 
-Trigger    Ctrl + Alt + R
+Hotkey     Ctrl + Alt + R
 
 Steps
   1. [s1] Open C:\Corpus\notes with its default application

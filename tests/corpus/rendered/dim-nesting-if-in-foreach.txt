@@ -1,6 +1,6 @@
 Nesting: if inside foreach
 
-Trigger    Ctrl + Alt + Shift + F
+Hotkey     Ctrl + Alt + Shift + F
 Variables  files: pathList, f: path
 
 Steps

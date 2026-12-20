@@ -1,6 +1,6 @@
 Clipboard: set then read
 
-Trigger    Ctrl + Shift + F2
+Hotkey     Ctrl + Shift + F2
 Variables  back: text
 
 Steps

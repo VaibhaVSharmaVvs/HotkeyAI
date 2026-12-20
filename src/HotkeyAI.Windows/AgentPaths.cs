@@ -27,6 +27,9 @@ public static class AgentPaths
     /// <summary>What the user says about whether each automation actually works.</summary>
     public static string Health { get; } = Path.Combine(Root, "health.json");
 
+    /// <summary>The user's preferences, such as the builder's maximum steps per automation.</summary>
+    public static string Settings { get; } = Path.Combine(Root, "settings.json");
+
     /// <summary>Which hotkeys last registered successfully, and when.</summary>
     public static string HotkeyHistory { get; } = Path.Combine(Root, "hotkeys.json");
 

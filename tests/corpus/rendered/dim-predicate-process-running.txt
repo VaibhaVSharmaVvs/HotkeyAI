@@ -1,6 +1,6 @@
 Predicate: process running
 
-Trigger    Ctrl + Alt + V
+Hotkey     Ctrl + Alt + V
 
 Steps
   1. [s1] If process "Code" is running

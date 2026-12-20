@@ -1,6 +1,6 @@
 Launch: by path with argv
 
-Trigger    Ctrl + Alt + Shift + V
+Hotkey     Ctrl + Alt + Shift + V
 
 Steps
   1. [s1] Launch C:\Corpus\tools\thing.exe with --flag value with spaces

@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using HotkeyAI.Core;
 using HotkeyAI.Core.Authoring;
+using HotkeyAI.Core.Catalog;
 using HotkeyAI.Core.Dsl;
 using HotkeyAI.Core.Json;
 using HotkeyAI.Core.Policy;
@@ -32,7 +33,9 @@ internal sealed class DashboardHost(
     Func<IDisposable> suspendHotkeys,
     IReadOnlyDictionary<string, RunRecord> lastRuns,
     IVersionStore versions,
-    AutomationRunner runner) : IDashboardHost
+    AutomationRunner runner,
+    AppResolver apps,
+    ISettingsStorage settings) : IDashboardHost
 {
     public string? WhyNotTestable(string fileName)
     {
@@ -652,6 +655,296 @@ internal sealed class DashboardHost(
         rebind();
         return null;
     }
+
+    // ----------------------------------------------------------------------------- builder
+    //
+    // Thin by design: the catalog, compile, decompile and error mapping are DraftCompiler's, in
+    // Core and tested on Linux; approval-on-save is AutomationStore's. What is here is translation
+    // between the UI's records and Core's, and the agent-only facts — which apps are installed,
+    // the settings file, the folder, rebinding.
+
+    public IReadOnlyList<BuilderActionGroup> BuilderActions() =>
+    [
+        .. ActionCatalog.All
+            .GroupBy(e => e.Group)
+            .OrderBy(g => g.Key)
+            .Select(g => new BuilderActionGroup(
+                g.Key.ToString(),
+                [
+                    .. g.Select(e => new BuilderAction(
+                        e.Id,
+                        e.Title,
+                        e.Description,
+                        [
+                            .. e.Fields.Select(f => new BuilderField(
+                                f.Name,
+                                f.Label,
+                                KindOf(f.Kind),
+                                f.Required,
+                                f.Default,
+                                [.. f.Options.Select(o => new BuilderChoice(o.Value, o.Label))],
+                                f.Help,
+                                f.NeedsProcess)),
+                        ])),
+                ])),
+    ];
+
+    private static BuilderFieldKind KindOf(FieldKind kind) => kind switch
+    {
+        FieldKind.App => BuilderFieldKind.App,
+        FieldKind.Folder => BuilderFieldKind.Folder,
+        FieldKind.File => BuilderFieldKind.File,
+        FieldKind.Path => BuilderFieldKind.Path,
+        FieldKind.Url => BuilderFieldKind.Url,
+        FieldKind.Text => BuilderFieldKind.Text,
+        FieldKind.Seconds => BuilderFieldKind.Seconds,
+        FieldKind.Choice => BuilderFieldKind.Choice,
+        FieldKind.Bool => BuilderFieldKind.Bool,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "A field kind the UI cannot show."),
+    };
+
+    public IReadOnlyList<BuilderApp> BuilderApps() =>
+    [
+        .. CatalogApps.All
+            .Where(a => policy.KnownApps.Contains(a.Name))
+            .OrderBy(a => a.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .Select(a => new BuilderApp(
+                a.Name, a.DisplayName, apps.Resolve(a.Name) is not null, a.ProcessName is not null)),
+    ];
+
+    public IReadOnlyList<string> AllowedRoots() => policy.AllowedRoots;
+
+    public DraftPreview PreviewDraft(BuilderDraft draft, string? replacingFileName)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+
+        var compiled = CompileDraft(draft, replacingFileName, out var problems);
+
+        return new DraftPreview(
+            compiled.Plan is { Actions.Count: > 0 } plan ? PlanRenderer.Explain(plan) : null,
+            problems,
+            [
+                .. compiled.Steps.Select(s => new StepPreview(
+                    s.Step,
+                    s.Summary,
+                    s.Verification switch
+                    {
+                        StepVerification.Verified => StepCheck.Verified,
+                        StepVerification.PartlyVerified => StepCheck.PartlyVerified,
+                        StepVerification.Unverified => StepCheck.Unverified,
+                        StepVerification.NothingToVerify => StepCheck.NothingToCheck,
+                        _ => StepCheck.Incomplete,
+                    })),
+            ],
+            problems.Count == 0 && compiled.CanSave);
+    }
+
+    public DraftSaveResult SaveDraft(BuilderDraft draft, string? replacingFileName)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+
+        var compiled = CompileDraft(draft, replacingFileName, out var problems);
+
+        if (problems.Count > 0 || !compiled.CanSave || compiled.Json is not { } json)
+        {
+            return new DraftSaveResult(
+                null,
+                problems.Count > 0 ? problems : [new DraftProblem(null, null, "The automation is not complete yet.")]);
+        }
+
+        var replacing = replacingFileName is not null;
+        var fileName = replacingFileName ?? $"{Slug(draft.Name)}.json";
+
+        if (replacing && Find(fileName) is null)
+        {
+            return Refused(null, null, $"{fileName} is no longer in the automations folder.");
+        }
+
+        if (!replacing && File.Exists(Path.Combine(AgentPaths.Automations, fileName)))
+        {
+            return Refused(null, "name", $"An automation saved as {fileName} already exists. Choose a different name.");
+        }
+
+        // The validator knows nothing about other automations or the OS, so a chord that clashes
+        // is caught here, before saving, rather than discovered as a hotkey that never fires.
+        var availability = CheckHotkey(fileName, draft.Hotkey ?? []);
+        if (!availability.CanBind)
+        {
+            return Refused(null, "hotkey", availability.Message);
+        }
+
+        if (store.SaveFromBuilderAndApprove(AgentPaths.Automations, fileName, json, replacing) is { } why)
+        {
+            return Refused(null, null, why);
+        }
+
+        AgentLog.Line(
+            $"{(replacing ? "Updated" : "Created")} {fileName} in the builder; approved on save.");
+        rebind();
+        return new DraftSaveResult(fileName, []);
+
+        static DraftSaveResult Refused(int? step, string? field, string message) =>
+            new(null, [new DraftProblem(step, field, message)]);
+    }
+
+    /// <summary>
+    /// Open an approved automation in the builder.
+    /// </summary>
+    /// <remarks>
+    /// Only approved ones. Saving from the builder approves what it saves, so opening a dropped,
+    /// never-reviewed file here and pressing Save would turn the builder into a way around
+    /// trust-on-first-use — the risk the direction doc names. A plan has to pass the ordinary
+    /// approval once before the builder will touch it.
+    /// </remarks>
+    public DraftLoadResult LoadDraft(string fileName)
+    {
+        var automation = Find(fileName);
+
+        if (automation is null)
+        {
+            return new DraftLoadResult(null, $"{fileName} is no longer in the automations folder.", 0);
+        }
+
+        if (!automation.Validation.IsValid || automation.Plan is null)
+        {
+            return new DraftLoadResult(
+                null, "This automation does not validate, so the builder cannot open it.", 0);
+        }
+
+        if (automation.Status != ApprovalStatus.Approved)
+        {
+            return new DraftLoadResult(
+                null,
+                "Review and approve this automation first. The builder edits automations you have "
+                + "already read and approved.",
+                0);
+        }
+
+        var draft = DraftCompiler.Decompile(automation.Plan, policy);
+
+        var steps = draft.Steps.Select(step => step switch
+        {
+            CatalogStep c => new BuilderStep(c.CatalogId, c.Values, c.KeepGoing),
+            AdvancedStep a => new BuilderStep(
+                null,
+                new Dictionary<string, string>(),
+                false,
+                JsonSerializer.Serialize(a.Actions, DslJson.Indented)),
+            _ => throw new InvalidOperationException($"Unknown draft step {step.GetType().Name}."),
+        }).ToList();
+
+        return new DraftLoadResult(
+            new BuilderDraft(
+                draft.Name,
+                draft.Description,
+                draft.Hotkey,
+                steps,
+                draft.ExtraVariables.Count == 0
+                    ? null
+                    : JsonSerializer.Serialize(draft.ExtraVariables, DslJson.Options)),
+            null,
+            steps.Count(s => s.IsAdvanced));
+    }
+
+    public StepLimit GetStepLimit() =>
+        new(
+            settings.Read().MaxSteps,
+            BuilderSettings.MaxStepsRange.Min,
+            BuilderSettings.MaxStepsRange.Max,
+            BuilderSettings.DefaultMaxSteps);
+
+    public string? SetMaxSteps(int value)
+    {
+        var refusal = settings.Write(settings.Read() with { MaxSteps = value });
+
+        if (refusal is null)
+        {
+            AgentLog.Line($"Maximum steps per automation set to {value}.");
+        }
+
+        return refusal;
+    }
+
+    /// <summary>
+    /// Turn the UI's draft into Core's and compile it, collecting every problem in the UI's terms.
+    /// </summary>
+    private DraftCompilation CompileDraft(
+        BuilderDraft draft, string? replacingFileName, out IReadOnlyList<DraftProblem> problems)
+    {
+        var found = new List<DraftProblem>();
+        var unreadable = new HashSet<int>();
+        var steps = new List<DraftStep>();
+
+        for (var i = 0; i < (draft.Steps ?? []).Count; i++)
+        {
+            var step = draft.Steps![i];
+
+            if (step.AdvancedJson is not { } raw)
+            {
+                steps.Add(new CatalogStep(
+                    step.ActionId ?? "",
+                    step.Values ?? new Dictionary<string, string>(),
+                    step.KeepGoingOnError));
+                continue;
+            }
+
+            try
+            {
+                var actions = JsonSerializer.Deserialize<List<HotkeyAction>>(raw, DslJson.Options);
+                steps.Add(new AdvancedStep(actions ?? []));
+            }
+            catch (JsonException ex)
+            {
+                unreadable.Add(i);
+                found.Add(new DraftProblem(i, null, $"This step's JSON could not be read: {ex.Message}"));
+                steps.Add(new AdvancedStep([]));
+            }
+        }
+
+        IReadOnlyList<VariableDeclaration> extra = [];
+
+        if (draft.AdvancedVariables is { Length: > 0 } variables)
+        {
+            try
+            {
+                extra = JsonSerializer.Deserialize<List<VariableDeclaration>>(variables, DslJson.Options) ?? [];
+            }
+            catch (JsonException ex)
+            {
+                found.Add(new DraftProblem(null, null, $"The advanced variables could not be read: {ex.Message}"));
+            }
+        }
+
+        var compiled = DraftCompiler.Compile(
+            new Draft
+            {
+                Name = draft.Name ?? "",
+                Description = draft.Description,
+                Hotkey = draft.Hotkey ?? [],
+                Steps = steps,
+                ExtraVariables = extra,
+            },
+            new CompileOptions
+            {
+                Policy = policy,
+                MaxSteps = settings.Read().MaxSteps,
+                BaselineStepCount = BaselineSteps(replacingFileName),
+                MaxRunDuration = ExecutionLimits.Default.MaxDuration,
+            });
+
+        found.AddRange(compiled.Errors
+            .Where(e => !(e.Step is { } s && unreadable.Contains(s) && e.Field is null))
+            .Select(e => new DraftProblem(e.Step, e.Field, e.Message)));
+
+        problems = found;
+        return compiled;
+    }
+
+    /// <summary>How many steps the automation being edited has now, so the limit never locks it.</summary>
+    private int BaselineSteps(string? fileName) =>
+        fileName is not null && Find(fileName)?.Plan is { } plan
+            ? DraftCompiler.Decompile(plan, policy).Steps.Count
+            : 0;
 
     private static bool Same(IReadOnlyList<KeyName> a, IReadOnlyList<KeyName> b) =>
         a.Count == b.Count && a.SequenceEqual(b);
