@@ -50,7 +50,7 @@ internal sealed class NumberStepper : StackPanel
             Width = 64,
             TextAlignment = TextAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-        }, Palette.Faint, Palette.Surface);
+        });
 
         AutomationProperties.SetName(box, boxName);
 
@@ -117,7 +117,7 @@ internal sealed class NumberStepper : StackPanel
     internal TextBox Box => box;
 
     /// <summary>Show the box's border as in error, or back at rest.</summary>
-    internal void SetError(bool error) => box.BorderBrush = error ? Palette.Danger : Palette.Faint;
+    internal void SetError(bool error) => box.BorderBrush = error ? Palette.Danger : Fluent.InputStroke;
 
     /// <summary>Replace the value without raising <see cref="Changed"/>.</summary>
     internal void SetText(string text)
@@ -216,7 +216,7 @@ internal sealed class Segmented : Border
         }
 
         Background = Palette.Selection;
-        BorderBrush = Palette.Faint;
+        BorderBrush = Palette.Edge;
         BorderThickness = new Thickness(1);
         CornerRadius = new CornerRadius(6);
         Padding = new Thickness(2);

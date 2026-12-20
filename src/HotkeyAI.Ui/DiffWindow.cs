@@ -27,15 +27,13 @@ internal sealed class DiffWindow : Window
         Width = 920;
         Height = 720;
         Icon = TrayIcon.WindowIcon();
-        Background = Palette.Surface;
-        Foreground = Palette.Text;
-        FontFamily = new FontFamily("Segoe UI");
+        Fluent.Chrome(this);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         var diff = LineDiff.Between(before, after);
         var (added, removed) = LineDiff.Summarise(diff);
 
-        var layout = new Grid { Margin = new Thickness(22) };
+        var layout = new Grid { Margin = new Thickness(24) };
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -48,8 +46,8 @@ internal sealed class DiffWindow : Window
         var summary = new TextBlock
         {
             Foreground = Palette.Muted,
-            FontSize = 12.5,
-            Margin = new Thickness(0, 7, 0, 0),
+            FontSize = Fluent.Type.Body,
+            Margin = new Thickness(0, 8, 0, 0),
         };
 
         summary.Inlines.Add(new Run($"+{added} ")
@@ -83,29 +81,28 @@ internal sealed class DiffWindow : Window
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Background = Palette.Raised,
-            BorderBrush = Palette.Edge,
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(10),
+            Padding = new Thickness(8),
             Content = lines,
         };
 
         scroller.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar),
             Fluent.SlimScrollBar());
 
-        Grid.SetRow(scroller, 1);
-        layout.Children.Add(scroller);
+        var card = Fluent.Card(scroller);
+        card.ClipToBounds = true;
+        Grid.SetRow(card, 1);
+        layout.Children.Add(card);
 
         var said = new TextBlock
         {
             Foreground = Palette.Danger,
-            FontSize = 12,
+            FontSize = Fluent.Type.Caption,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 10, 0, 0),
         };
 
         var buttons = Fluent.Buttons(
-            Fluent.IconButton(Fluent.Cross, "Cancel", Close),
+            Fluent.TextButton("Cancel", Close),
             Fluent.Primary(actionLabel, Fluent.Tick, () =>
             {
                 if (onAccept() is { } error)
@@ -125,9 +122,6 @@ internal sealed class DiffWindow : Window
         layout.Children.Add(footer);
 
         Content = layout;
-
-        SourceInitialized += (_, _) => HotkeyAI.Windows.WindowTheme.UseDarkTitleBar(
-            new System.Windows.Interop.WindowInteropHelper(this).Handle);
     }
 
     /// <summary>Show the diff; returns true if the user accepted it.</summary>
@@ -155,8 +149,8 @@ internal sealed class DiffWindow : Window
         // this is the screen where missing a removed line matters most.
         var (marker, ink, back) = line.Kind switch
         {
-            DiffKind.Added => ("+", Palette.Good, Colour(0x0D, 0x28, 0x18)),
-            DiffKind.Removed => ("−", Palette.Danger, Colour(0x2D, 0x14, 0x17)),
+            DiffKind.Added => ("+", Palette.Text, (Brush)Palette.GoodFill),
+            DiffKind.Removed => ("−", Palette.Text, Palette.DangerFill),
             _ => (" ", Palette.Muted, Brushes.Transparent),
         };
 
@@ -164,24 +158,18 @@ internal sealed class DiffWindow : Window
         {
             Text = $"{marker} {line.Text}",
             Foreground = ink,
-            FontFamily = new FontFamily("Consolas"),
-            FontSize = 12,
+            FontFamily = Fluent.MonoFont,
+            FontSize = Fluent.Type.Caption,
             TextWrapping = TextWrapping.NoWrap,
         };
 
         return new Border
         {
             Background = back,
+            CornerRadius = new CornerRadius(2),
             Padding = new Thickness(6, 1, 6, 1),
             Child = text,
         };
-    }
-
-    private static SolidColorBrush Colour(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
     }
 
 }

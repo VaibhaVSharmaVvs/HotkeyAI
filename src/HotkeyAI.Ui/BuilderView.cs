@@ -171,7 +171,7 @@ internal sealed class BuilderView : Grid
         var form = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
 
         form.Children.Add(Section("Name", first: true));
-        nameBox = Fluent.Input(new TextBox { MaxLength = 80, Text = draft?.Name ?? "" }, Palette.Faint, Palette.Surface);
+        nameBox = Fluent.Input(new TextBox { MaxLength = 80, Text = draft?.Name ?? "" });
         AutomationProperties.SetName(nameBox, "Name");
         form.Children.Add(Placeholder(nameBox, "e.g. Music"));
         form.Children.Add(nameError);
@@ -933,7 +933,7 @@ internal sealed class BuilderView : Grid
     private (int Shown, FrameworkElement? First) ShowProblems(IReadOnlyList<DraftProblem> problems)
     {
         nameError.Visibility = Visibility.Collapsed;
-        nameBox.BorderBrush = Palette.Faint;
+        nameBox.BorderBrush = Fluent.InputStroke;
         hotkeyError.Visibility = Visibility.Collapsed;
         errorLines.Children.Clear();
 

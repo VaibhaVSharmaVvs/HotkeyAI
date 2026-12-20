@@ -554,7 +554,7 @@ internal sealed class StepCard : GroupBorder
             case BuilderFieldKind.File:
             case BuilderFieldKind.Path:
             {
-                var box = Fluent.Input(new TextBox { Text = ValueOf(field) ?? "" }, Palette.Faint, Palette.Surface);
+                var box = Fluent.Input(new TextBox { Text = ValueOf(field) ?? "" });
                 box.ToolTip = box.Text.Length > 0 ? box.Text : null;
                 AutomationProperties.SetName(box, name);
                 box.TextChanged += (_, _) =>
@@ -593,13 +593,13 @@ internal sealed class StepCard : GroupBorder
                 row.Children.Add(buttons);
                 panel.Children.Add(row);
                 focus = box;
-                setError = e => box.BorderBrush = e ? Palette.Danger : Palette.Faint;
+                setError = e => box.BorderBrush = e ? Palette.Danger : Fluent.InputStroke;
                 break;
             }
 
             case BuilderFieldKind.Url:
             {
-                var box = Fluent.Input(new TextBox { Text = ValueOf(field) ?? "" }, Palette.Faint, Palette.Surface);
+                var box = Fluent.Input(new TextBox { Text = ValueOf(field) ?? "" });
                 AutomationProperties.SetName(box, name);
                 var added = Help("Added https:// at the start.");
                 added.Visibility = Visibility.Collapsed;
@@ -622,7 +622,7 @@ internal sealed class StepCard : GroupBorder
                 panel.Children.Add(box);
                 panel.Children.Add(added);
                 focus = box;
-                setError = e => box.BorderBrush = e ? Palette.Danger : Palette.Faint;
+                setError = e => box.BorderBrush = e ? Palette.Danger : Fluent.InputStroke;
                 break;
             }
 
@@ -638,7 +638,7 @@ internal sealed class StepCard : GroupBorder
                     MinLines = multi ? 2 : 1,
                     MaxLines = multi ? 6 : 1,
                     VerticalScrollBarVisibility = multi ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden,
-                }, Palette.Faint, Palette.Surface);
+                });
 
                 AutomationProperties.SetName(box, name);
 
@@ -653,7 +653,7 @@ internal sealed class StepCard : GroupBorder
                 }
 
                 focus = box;
-                setError = e => box.BorderBrush = e ? Palette.Danger : Palette.Faint;
+                setError = e => box.BorderBrush = e ? Palette.Danger : Fluent.InputStroke;
                 break;
             }
 
@@ -678,7 +678,7 @@ internal sealed class StepCard : GroupBorder
                 segmented.LostKeyboardFocus += (_, _) => Visited(field.Name);
                 panel.Children.Add(segmented);
                 focus = segmented.FocusTarget;
-                setError = e => segmented.BorderBrush = e ? Palette.Danger : Palette.Faint;
+                setError = e => segmented.BorderBrush = e ? Palette.Danger : Palette.Edge;
                 break;
             }
 
@@ -843,7 +843,7 @@ internal sealed class StepCard : GroupBorder
             MinLines = 6,
             MaxLines = 16,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        }, Palette.Faint, Palette.Surface);
+        });
 
         AutomationProperties.SetName(editor, $"Step {position + 1} as JSON");
 

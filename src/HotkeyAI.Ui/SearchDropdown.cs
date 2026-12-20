@@ -104,7 +104,7 @@ internal sealed class SearchDropdown : Border
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Cursor = Cursors.Hand,
             Template = FieldTemplate(),
-            BorderBrush = Palette.Faint,
+            BorderBrush = Fluent.ElevationStroke(),
         };
 
         fieldButton.Click += (_, _) => Toggle();
@@ -254,7 +254,7 @@ internal sealed class SearchDropdown : Border
         items.FirstOrDefault(i => string.Equals(i.Value, selected, StringComparison.Ordinal))?.Title;
 
     /// <summary>Show the field's border as in error, or back at rest.</summary>
-    internal void SetError(bool error) => fieldButton.BorderBrush = error ? Palette.Danger : Palette.Faint;
+    internal void SetError(bool error) => fieldButton.BorderBrush = error ? Palette.Danger : Fluent.ElevationStroke();
 
     /// <summary>Open the popup with the search box focused.</summary>
     internal void Open()

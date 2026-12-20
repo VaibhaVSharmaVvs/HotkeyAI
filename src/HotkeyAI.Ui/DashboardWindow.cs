@@ -24,9 +24,9 @@ public sealed class DashboardWindow : Window
     private readonly TextBlock status = new()
     {
         Foreground = Palette.Muted,
-        FontSize = 12,
+        FontSize = Fluent.Type.Caption,
         TextWrapping = TextWrapping.Wrap,
-        Margin = new Thickness(0, 8, 0, 0),
+        Margin = new Thickness(2, 8, 0, 0),
     };
 
     /// <summary>
@@ -40,7 +40,7 @@ public sealed class DashboardWindow : Window
     private readonly TextBlock pageStatus = new()
     {
         Foreground = Palette.Muted,
-        FontSize = 12,
+        FontSize = Fluent.Type.Caption,
         TextWrapping = TextWrapping.Wrap,
         Margin = new Thickness(0, 14, 0, 0),
     };
@@ -74,27 +74,20 @@ public sealed class DashboardWindow : Window
     /// </remarks>
     private readonly HashSet<string> expanded = new(StringComparer.OrdinalIgnoreCase);
 
-    private ToggleButton autostart = new();
-
-    /// <summary>Set while the window writes to its own controls, to stop re-entry.</summary>
-    private bool refreshing;
-
     private DashboardWindow(IDashboardHost host)
     {
         this.host = host;
 
         Title = "Hotkey AI";
         Icon = TrayIcon.WindowIcon();
-        Width = 860;
+        Width = 900;
         Height = 700;
         MinWidth = 640;
         MinHeight = 480;
-        Background = Palette.Surface;
-        Foreground = Palette.Text;
-        FontFamily = new FontFamily("Segoe UI");
+        Fluent.Chrome(this);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
-        var layout = new Grid { Margin = new Thickness(20) };
+        var layout = new Grid { Margin = new Thickness(28, 20, 28, 16) };
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -150,9 +143,6 @@ public sealed class DashboardWindow : Window
         };
 
         Closed += (_, _) => builder?.Detach();
-
-        SourceInitialized += (_, _) => HotkeyAI.Windows.WindowTheme.UseDarkTitleBar(
-            new System.Windows.Interop.WindowInteropHelper(this).Handle);
     }
 
     /// <summary>Show the dashboard, or bring the existing one forward.</summary>
@@ -171,6 +161,9 @@ public sealed class DashboardWindow : Window
                 new System.Windows.Interop.WindowInteropHelper(existing).Handle);
             return;
         }
+
+        // Opened fresh, so take whatever light/dark and accent Windows has now.
+        Palette.Sync();
 
         var window = new DashboardWindow(host);
         OpenWindows.Add(window);
@@ -192,6 +185,21 @@ public sealed class DashboardWindow : Window
     /// </remarks>
     private static readonly List<DashboardWindow> OpenWindows = [];
 
+    /// <summary>
+    /// Re-read the system theme, unless a dashboard is open.
+    /// </summary>
+    /// <remarks>
+    /// For the overlays and the tray menu. While the dashboard is open its dialogs must keep
+    /// matching it, so a theme change waits until it is next opened.
+    /// </remarks>
+    internal static void SyncThemeIfIdle()
+    {
+        if (OpenWindows.Count == 0)
+        {
+            Palette.Sync();
+        }
+    }
+
     private void Refresh()
     {
         list.Children.Clear();
@@ -206,7 +214,7 @@ public sealed class DashboardWindow : Window
 
         if (entries.Count == 0)
         {
-            list.Children.Add(Empty("No automations yet. Choose New automation to build your first one."));
+            list.Children.Add(FirstRun());
         }
         else if (shown.Count == 0)
         {
@@ -221,63 +229,78 @@ public sealed class DashboardWindow : Window
             rowCards[entry.FileName] = row;
             list.Children.Add(row);
         }
-
-        refreshing = true;
-        autostart.IsChecked = host.AutostartEnabled;
-        refreshing = false;
     }
 
     private static TextBlock Empty(string message) => new()
     {
         Text = message,
         Foreground = Palette.Muted,
-        FontSize = 13,
-        Margin = new Thickness(4, 18, 4, 18),
+        FontSize = Fluent.Type.Body,
+        Margin = new Thickness(4, 24, 4, 24),
         HorizontalAlignment = HorizontalAlignment.Center,
     };
 
-    private StackPanel Header()
+    /// <summary>The empty list: what this is for, and the one button that starts it.</summary>
+    private StackPanel FirstRun()
     {
-        var stack = new StackPanel();
-
-        // Title and search on one line, the way a settings window opens: what this is, and the
-        // fastest way to reach one thing in it.
-        var top = new Grid { Margin = new Thickness(0, 0, 0, 14) };
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-        // No letter-spacing: WPF has none on TextBlock, and faking it with per-character Runs
-        // costs more than the effect is worth. Hierarchy comes from the three levers WPF does
-        // have — size, weight and colour — which is where most of it lives anyway.
-        var title = new TextBlock
+        var panel = new StackPanel
         {
-            Text = "Automations",
-            FontSize = 26,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = Palette.Text,
-            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 64, 0, 0),
+            MaxWidth = 420,
         };
 
+        var icon = Fluent.Glyph(Fluent.Keyboard, 40, Palette.Muted);
+        icon.HorizontalAlignment = HorizontalAlignment.Center;
+        panel.Children.Add(icon);
+
+        var title = Fluent.Heading("No automations yet");
+        title.HorizontalAlignment = HorizontalAlignment.Center;
+        title.Margin = new Thickness(0, 16, 0, 0);
+        panel.Children.Add(title);
+
+        var text = Fluent.Caption("Pick a key combination and the steps it should run — open an app, "
+            + "play music, move a window. You can test it before you rely on it.");
+        text.TextAlignment = TextAlignment.Center;
+        text.Margin = new Thickness(0, 8, 0, 20);
+        panel.Children.Add(text);
+
+        var start = Fluent.Primary("New automation", Fluent.Add, ShowBuilderNew, showGlyph: true);
+        start.HorizontalAlignment = HorizontalAlignment.Center;
+        start.Margin = new Thickness(0);
+        panel.Children.Add(start);
+
+        return panel;
+    }
+
+    private Grid Header()
+    {
+        // One line, the way a Windows 11 app's page header reads: the title, the fastest way to
+        // reach one item, the one thing you came to do, and everything else behind "More options".
+        // Folder, log, reload, start at login and settings are things you do rarely or once, and a
+        // toolbar of them is what made this window look like a developer's tool.
+        var top = new Grid { Margin = new Thickness(0, 0, 0, 20) };
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var title = Fluent.Title("Automations");
         Grid.SetColumn(title, 0);
         top.Children.Add(title);
 
         var field = Fluent.SearchBox(search, "Search by name or hotkey");
         field.Margin = new Thickness(24, 0, 0, 0);
+        System.Windows.Automation.AutomationProperties.SetName(search, "Search automations");
 
-        // A fixed width, not a maximum. Left to size itself the field is as wide as whatever is
-        // in it — so it was the width of the placeholder when empty and then snapped in the
-        // moment you typed two characters, which looks like the window flinching.
-        field.Width = 320;
-        field.HorizontalAlignment = HorizontalAlignment.Right;
+        // A fixed width, not a maximum. Left to size itself the field snapped wider the moment
+        // you typed, which looks like the window flinching.
+        field.Width = 260;
+        field.VerticalAlignment = VerticalAlignment.Center;
 
         // Filters as you type. A search that waits for Enter is a search people stop using.
-        search.TextChanged += (_, _) =>
-        {
-            if (!refreshing)
-            {
-                Refresh();
-            }
-        };
+        search.TextChanged += (_, _) => Refresh();
 
         search.PreviewKeyDown += (_, e) =>
         {
@@ -288,94 +311,119 @@ public sealed class DashboardWindow : Window
             }
         };
 
-        Grid.SetColumn(field, 1);
+        Grid.SetColumn(field, 2);
         top.Children.Add(field);
-        stack.Children.Add(top);
 
-        // Toolbar: the three things you do to the whole list, and the one setting that belongs
-        // to the app rather than to any hotkey.
-        var bar = new Grid { Margin = new Thickness(0, 0, 0, 12) };
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var actions = new StackPanel { Orientation = Orientation.Horizontal };
-
-        // The primary action of this window, so it is the one filled button on the screen and it
-        // leads the toolbar.
-        var add = Fluent.Primary("New automation", Fluent.Add, ShowBuilderNew);
+        // The primary action of this window, so it is the one accent button on the screen.
+        var add = Fluent.Primary("New automation", Fluent.Add, ShowBuilderNew, showGlyph: true);
         add.ToolTip = "Build a new automation (Ctrl+N)";
-        add.Margin = new Thickness(0, 0, 14, 0);
-        actions.Children.Add(add);
+        add.Margin = new Thickness(12, 0, 0, 0);
+        add.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(add, 3);
+        top.Children.Add(add);
 
-        actions.Children.Add(Fluent.IconButton(
-            Fluent.Refresh, "Reload", () => { host.Reload(); Refresh(); Say("Reloaded."); },
-            tooltip: "Re-read the folder and rebind every hotkey"));
-        actions.Children.Add(Fluent.IconButton(
-            Fluent.Folder, "Folder", host.OpenAutomationsFolder,
-            tooltip: "Open the automations folder"));
-        actions.Children.Add(Fluent.IconButton(
-            Fluent.Document, "Log", host.OpenLog, tooltip: "Open today's log"));
-        actions.Children.Add(Fluent.IconButton(
-            Fluent.Setting, "Settings", () => SettingsDialog.Show(this, host),
-            tooltip: "Builder settings"));
+        // "More options" (the ellipsis), Windows 11's overflow menu, rather than a hamburger,
+        // which in Windows 11 opens a navigation pane — and this window has no pages to navigate.
+        Button? more = null;
+        more = Fluent.GlyphButton(Fluent.More, "More options", () => OpenMenu(more!));
+        more.Margin = new Thickness(4, 0, 0, 0);
+        more.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(more, 4);
+        top.Children.Add(more);
 
-        Grid.SetColumn(actions, 0);
-        bar.Children.Add(actions);
+        return top;
+    }
 
-        autostart = Fluent.Switch(false, OnAutostart, "Start Hotkey AI when you sign in");
-
-        var login = new StackPanel
+    /// <summary>
+    /// The More options menu: the app-level things that used to be a toolbar.
+    /// </summary>
+    /// <remarks>
+    /// Built on each open so Start at login shows what the host says now, not what it said when
+    /// the window opened — enabling can fail, and a check that outlives a failed write is a lie.
+    /// </remarks>
+    private void OpenMenu(Button anchor)
+    {
+        var menu = new ContextMenu
         {
-            Orientation = Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Center,
+            PlacementTarget = anchor,
+            Placement = PlacementMode.Custom,
+            StaysOpen = false,
+            Style = Fluent.MenuStyle(),
         };
 
-        login.Children.Add(new TextBlock
+        // Right-aligned under the button, the way an overflow menu opens at the edge of a window.
+        // The 12 and 4 are the flyout's own margin, left for its shadow.
+        menu.CustomPopupPlacementCallback = (popup, target, _) =>
+        [
+            new CustomPopupPlacement(
+                new Point(target.Width - popup.Width + 12, target.Height), PopupPrimaryAxis.Horizontal),
+        ];
+
+        System.Windows.Automation.AutomationProperties.SetName(menu, "More options");
+
+        MenuItem Item(string text, string glyph, Action onClick)
         {
-            Text = "Start at login",
-            Foreground = Palette.Muted,
-            FontSize = 12.5,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 10, 0),
-        });
+            var item = new MenuItem
+            {
+                Header = text,
+                Icon = Fluent.MenuGlyph(glyph),
+                Style = Fluent.MenuItemStyle(checkColumn: true),
+            };
 
-        login.Children.Add(autostart);
+            item.Click += (_, _) => onClick();
+            return item;
+        }
 
-        Grid.SetColumn(login, 1);
-        bar.Children.Add(login);
-        stack.Children.Add(bar);
+        menu.Items.Add(Item("Reload automations", Fluent.Refresh, () =>
+        {
+            host.Reload();
+            Refresh();
+            Say("Reloaded. Every hotkey was set up again.");
+        }));
 
-        return stack;
+        menu.Items.Add(Item("Open automations folder", Fluent.Folder, host.OpenAutomationsFolder));
+        menu.Items.Add(Item("Open today's log", Fluent.Document, host.OpenLog));
+        menu.Items.Add(new Separator { Style = Fluent.MenuSeparatorStyle() });
+
+        // Checkable, so UI Automation reports it as a toggle with its state, and the check in
+        // front of it says on or off the way Windows 11 menus do.
+        var login = new MenuItem
+        {
+            Header = "Start at login",
+            Icon = Fluent.MenuGlyph(Fluent.Power),
+            IsCheckable = true,
+            IsChecked = host.AutostartEnabled,
+            StaysOpenOnClick = false,
+            Style = Fluent.MenuItemStyle(checkColumn: true),
+            ToolTip = "Start Hotkey AI when you sign in to Windows",
+        };
+
+        login.Click += (_, _) => OnAutostart(login.IsChecked);
+        menu.Items.Add(login);
+        menu.Items.Add(new Separator { Style = Fluent.MenuSeparatorStyle() });
+
+        menu.Items.Add(Item("Settings", Fluent.Setting, () => SettingsDialog.Show(this, host)));
+
+        menu.IsOpen = true;
     }
 
     private void OnAutostart(bool wanted)
     {
-        if (refreshing)
-        {
-            return;
-        }
-
         host.AutostartEnabled = wanted;
 
-        // Read back rather than trusting the switch: enabling can fail, and a control that stays
-        // on after a failed write is a lie about whether this starts at login.
-        refreshing = true;
-        autostart.IsChecked = host.AutostartEnabled;
-        refreshing = false;
-
-        Say(autostart.IsChecked == true
+        // Read back rather than trusting the menu: enabling can fail.
+        Say(host.AutostartEnabled
             ? "Hotkey AI will start when you sign in."
             : "Hotkey AI will not start automatically.");
     }
 
     /// <summary>
-    /// One hotkey: a summary you can scan, and everything else behind a chevron.
+    /// One automation, as a Windows 11 settings card: what it is and how it is doing on the left,
+    /// its keys and its switch on the right, and everything else behind the chevron.
     /// </summary>
     /// <remarks>
-    /// Collapsed, a row answers only the questions worth asking about every hotkey at once — is
-    /// it on, what fires it, does it work. Ten rows of buttons is not a list you scan, it is a
-    /// wall you read, and the buttons that matter are always the ones belonging to the single
-    /// automation you came here about. Everything else is one click away.
+    /// Collapsed, a row answers only the questions worth asking about every automation at once —
+    /// what is it, what fires it, is it on, does it need me. Everything else is one click away.
     /// </remarks>
     private Border Row(DashboardEntry entry)
     {
@@ -383,87 +431,57 @@ public sealed class DashboardWindow : Window
 
         var body = new StackPanel();
         var card = Fluent.Card(body);
-        card.Margin = new Thickness(0, 0, 0, 6);
+        card.Margin = new Thickness(0, 0, 0, 4);
 
-        var head = new Grid { Margin = new Thickness(14, 11, 12, 11) };
+        var head = new Grid { Margin = new Thickness(16, 12, 14, 12), MinHeight = 44 };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        // Cyan when it is on and holding its combination — the accent is the colour of a live
-        // hotkey throughout this app, so a lit dot and a lit toggle say the same thing. Amber when
-        // it is on and not running, red when off. Amber is the one that earns its keep: "switched
-        // on, but another application owns this chord" is exactly the state a cyan dot would hide,
-        // and it is the failure this product is most prone to hiding.
-        var (colour, why) = entry switch
-        {
-            { IsEnabled: false } => (Palette.Danger, "Off"),
-            { IsLive: true } => (Palette.Glow, "On, and running"),
-            _ => (Palette.Warning, $"On, but not running — {entry.State}"),
-        };
+        var icon = Fluent.Glyph(Fluent.Keyboard, 20, Palette.Text);
+        icon.Margin = new Thickness(0, 0, 16, 0);
+        Grid.SetColumn(icon, 0);
+        head.Children.Add(icon);
 
-        var dot = Fluent.Dot(colour);
-        dot.Margin = new Thickness(0, 0, 12, 0);
-        dot.ToolTip = why;
-        Grid.SetColumn(dot, 0);
-        head.Children.Add(dot);
+        var (status, why) = StatusOf(entry);
 
-        var naming = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-
-        // Medium weight, not regular. The name is the focal element of a row, and weight
-        // separates it from the chord and the meta beneath more cleanly than another point of
-        // size would.
+        var naming = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         naming.Children.Add(new TextBlock
         {
             Text = entry.Name,
             Foreground = Palette.Text,
-            FontSize = 14,
-            FontWeight = FontWeights.Medium,
-            VerticalAlignment = VerticalAlignment.Center,
+            FontSize = Fluent.Type.Body,
+            FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
 
-        naming.Children.Add(Keycap(entry));
+        status.Margin = new Thickness(0, 2, 0, 0);
+        naming.Children.Add(status);
         Grid.SetColumn(naming, 1);
         head.Children.Add(naming);
 
-        // The verdict as one character. A row nobody has judged yet shows nothing rather than a
-        // third symbol, because "untested" is the absence of an answer, not another answer.
-        if (entry.Health != HealthState.Untested)
-        {
-            var works = entry.Health == HealthState.Works;
-            var verdict = Fluent.Glyph(
-                works ? Fluent.Tick : Fluent.Cross, 13,
-                works ? Palette.Good : Palette.Danger);
-
-            verdict.Margin = new Thickness(10, 0, 6, 0);
-            verdict.ToolTip = entry.HealthNote is { Length: > 0 } note
-                ? $"{(works ? "Works" : "Not working")} — {note}"
-                : works ? "You marked this as working" : "You marked this as not working";
-
-            Grid.SetColumn(verdict, 2);
-            head.Children.Add(verdict);
-        }
+        var keys = Keycap(entry);
+        Grid.SetColumn(keys, 2);
+        head.Children.Add(keys);
 
         var toggle = Fluent.Switch(
             entry.IsEnabled,
             on => Toggle(entry, on),
             entry.IsEnabled
-                ? "On — pressing the hotkey runs it"
-                : "Off — the hotkey does nothing");
+                ? "On: pressing the hotkey runs it"
+                : "Off: the hotkey does nothing");
 
-        toggle.Margin = new Thickness(8, 0, 4, 0);
-        Grid.SetColumn(toggle, 3);
-        head.Children.Add(toggle);
+        System.Windows.Automation.AutomationProperties.SetName(toggle, $"{entry.Name} on or off");
 
-        var chevron = Fluent.Glyph(Fluent.ChevronDown, 12, Palette.Muted);
-        chevron.Margin = new Thickness(10, 0, 2, 0);
+        var switchRow = Fluent.LabelledSwitch(toggle);
+        switchRow.Margin = new Thickness(24, 0, 4, 0);
+        Grid.SetColumn(switchRow, 3);
+        head.Children.Add(switchRow);
+
+        var chevron = Fluent.Glyph(Fluent.ChevronDown, 12, Palette.Text);
+        chevron.Margin = new Thickness(16, 0, 2, 0);
         chevron.RenderTransformOrigin = new Point(0.5, 0.5);
         chevron.RenderTransform = new RotateTransform(open ? 180 : 0);
         Grid.SetColumn(chevron, 4);
@@ -476,8 +494,7 @@ public sealed class DashboardWindow : Window
             Child = head,
         };
 
-        // Animated rather than assigned, so the card warms up under the pointer instead of
-        // flicking between two greys.
+        // Animated rather than assigned, so the card warms under the pointer instead of flicking.
         header.MouseEnter += (_, _) => Tint(card, Palette.RaisedHover);
         header.MouseLeave += (_, _) => Tint(card, Palette.Raised);
 
@@ -486,17 +503,14 @@ public sealed class DashboardWindow : Window
 
         body.Children.Add(header);
 
-        // Built whether or not it is open, and revealed by height. Rebuilding the list to expand
-        // a row — which is what this did — cannot animate: the panel being animated is thrown away
-        // and replaced on the same frame, so the row simply snapped open.
+        // Built whether or not it is open, and revealed by height, so opening can animate.
         var details = Details(entry);
         details.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         details.Opacity = open ? 1 : 0;
         body.Children.Add(details);
 
-        // The whole strip opens the row. A chevron you have to hit exactly is a target the size
-        // of a full stop. The switch and the keycap are buttons, and buttons mark their own
-        // clicks handled, so they still do their own jobs rather than expanding the row.
+        // The whole strip opens the row. The switch and the keys are buttons, and buttons mark
+        // their own clicks handled, so they still do their own jobs rather than expanding it.
         var isOpen = open;
 
         header.MouseLeftButtonUp += (_, _) =>
@@ -519,11 +533,50 @@ public sealed class DashboardWindow : Window
         return card;
     }
 
+    /// <summary>
+    /// The row's second line, and the same fact in words for a screen reader.
+    /// </summary>
+    /// <remarks>
+    /// Colour only when the line is news. An automation that is fine says when it last ran in
+    /// plain secondary text; one that cannot run gets a caution glyph and the reason. "On, but not
+    /// running" is the state this product is most prone to hiding — the switch says on and the
+    /// key does nothing — so it is the one that earns the colour.
+    /// </remarks>
+    private static (StackPanel Line, string Why) StatusOf(DashboardEntry entry)
+    {
+        if (entry.NeedsApproval)
+        {
+            return (Fluent.Status(Fluent.StatusWarn, "Needs review before it can run", Palette.Warning),
+                "Needs review");
+        }
+
+        if (entry.IsEnabled && !entry.IsLive)
+        {
+            return (Fluent.Status(Fluent.StatusWarn, $"Can't run: {entry.State}", Palette.Warning),
+                $"On, but can't run: {entry.State}");
+        }
+
+        var said = entry.LastRun is { Length: > 0 } run
+            ? char.ToUpperInvariant(run[0]) + run[1..]
+            : "Hasn't run yet";
+
+        var line = new StackPanel { Orientation = Orientation.Horizontal };
+        line.Children.Add(new TextBlock
+        {
+            Text = said,
+            FontSize = Fluent.Type.Caption,
+            Foreground = Palette.Muted,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+
+        return (line, entry.IsEnabled ? "On" : "Off");
+    }
+
     /// <summary>Ease a surface to a new colour rather than swapping it.</summary>
     private static void Tint(Border surface, SolidColorBrush to)
     {
         // A fresh brush per animation: the palette's brushes are frozen, and animating a frozen
-        // brush throws. Frozen is right for them — they are shared by every window.
+        // brush throws.
         if (surface.Background is not SolidColorBrush { IsFrozen: false } live)
         {
             live = new SolidColorBrush(
@@ -541,183 +594,113 @@ public sealed class DashboardWindow : Window
     }
 
     /// <summary>
-    /// The combination, drawn as the key it is — and the button that rebinds it.
+    /// The combination, drawn as key chips — and the button that changes it.
     /// </summary>
     /// <remarks>
-    /// The chord is the control that changes it. Putting rebinding behind a separate button
-    /// labelled something else would leave the most obvious thing on the row inert.
+    /// The keys are the control that changes them: putting rebinding behind a separate button
+    /// would leave the most obvious thing on the row inert.
     /// </remarks>
     private Button Keycap(DashboardEntry entry)
     {
         var cap = new Button
         {
-            Content = new TextBlock
-            {
-                Text = entry.Chord,
-                FontSize = 11.5,
-                FontFamily = new FontFamily("Consolas"),
-                Foreground = Palette.Text,
-            },
-            Padding = new Thickness(9, 3, 9, 3),
+            Content = Fluent.KeyChips(entry.Chord),
+            Padding = new Thickness(4),
             Margin = new Thickness(12, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = System.Windows.Input.Cursors.Hand,
             ToolTip = "Change this hotkey",
-            Template = KeycapTemplate(),
+            Template = Fluent.SubtleTemplate(),
+            FocusVisualStyle = Fluent.FocusRing(),
         };
+
+        System.Windows.Automation.AutomationProperties.SetName(cap, $"Hotkey {entry.Chord}. Change it");
 
         cap.Click += (_, e) =>
         {
-            // Handled, so pressing the keycap rebinds instead of also opening the row.
+            // Handled, so pressing the keys rebinds instead of also opening the row.
             e.Handled = true;
 
             if (HotkeyCaptureWindow.Show(this, host, entry.FileName, entry.Name, entry.Chord))
             {
                 Refresh();
-                Say($"{entry.Name} rebound.");
+                Say($"{entry.Name} now runs on its new hotkey.");
             }
         };
 
         return cap;
     }
 
-    private static ControlTemplate KeycapTemplate()
-    {
-        var border = new FrameworkElementFactory(typeof(Border), "cap");
-        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
-        border.SetValue(Border.BackgroundProperty, Palette.Selection);
-        border.SetValue(Border.BorderBrushProperty, Palette.Edge);
-        border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        border.SetBinding(Border.PaddingProperty,
-            new System.Windows.Data.Binding(nameof(Control.Padding))
-            {
-                RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent,
-            });
-
-        border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
-
-        var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
-
-        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-        hover.Setters.Add(new Setter(Border.BorderBrushProperty, Palette.Accent, "cap"));
-        template.Triggers.Add(hover);
-
-        return template;
-    }
-
-    /// <summary>Everything about one hotkey that is not worth showing for all of them.</summary>
+    /// <summary>Everything about one automation that is not worth showing for all of them.</summary>
     private StackPanel Details(DashboardEntry entry)
     {
-        var panel = new StackPanel { Margin = new Thickness(35, 0, 14, 14) };
-        panel.Children.Add(Fluent.Divider());
+        var panel = new StackPanel();
+        panel.Children.Add(new Border { Height = 1, Background = Palette.Edge });
 
-        var live = entry.IsEnabled && !entry.IsLive;
-
-        // Text on the left, buttons on the right. Stacked vertically the panel was three rows
-        // taller for no more information, and an expanded row that pushes the next hotkey off
-        // screen makes the list worse than it was before it collapsed.
-        var split = new Grid();
+        var split = new Grid { Margin = new Thickness(52, 14, 16, 14) };
         split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         split.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var left = new StackPanel();
+        var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
 
-        // Only said when it is bad news. "Live" was here in words as well as in the dot, which is
-        // the same fact twice — but a hotkey that is on and *not* running needs its reason, and
-        // the dot can only carry the colour, not the explanation.
-        if (live)
+        // The last run is on the row's second line already, unless that line is busy saying why
+        // it cannot run — then it goes here, so it is never lost.
+        if (entry.NeedsApproval || (entry.IsEnabled && !entry.IsLive))
         {
             left.Children.Add(new TextBlock
             {
-                Text = $"Not running — {entry.State}",
-                Foreground = Palette.Warning,
-                FontSize = 12.5,
-                Margin = new Thickness(0, 0, 0, 4),
+                Text = entry.LastRun is { Length: > 0 } run
+                    ? char.ToUpperInvariant(run[0]) + run[1..]
+                    : "Hasn't run yet",
+                Foreground = Palette.Muted,
+                FontSize = Fluent.Type.Caption,
                 TextWrapping = TextWrapping.Wrap,
             });
         }
 
-        left.Children.Add(new TextBlock
-        {
-            Text = entry.LastRun ?? "Not run since the agent started.",
-            Foreground = Palette.Muted,
-            FontSize = 12.5,
-            TextWrapping = TextWrapping.Wrap,
-        });
-
+        // The complaint the user gave Repair last time, so they don't have to remember it.
         if (entry.HealthNote is { Length: > 0 } note)
         {
             left.Children.Add(new TextBlock
             {
-                Text = $"You said: {note}",
+                Text = $"You reported: {note}",
                 Foreground = Palette.Muted,
-                FontSize = 12.5,
-                FontStyle = FontStyles.Italic,
-                Margin = new Thickness(0, 4, 0, 0),
+                FontSize = Fluent.Type.Caption,
+                Margin = new Thickness(0, left.Children.Count > 0 ? 4 : 0, 0, 0),
                 TextWrapping = TextWrapping.Wrap,
             });
         }
 
-        // One box, not two.
-        //
-        // "Not working" used to sit beside this, and its only real job was to unlock Repair —
-        // a label that exists to enable a button is a click tax, and asking someone to formally
-        // declare failure before they are allowed to fix it is backwards. Repair is now offered
-        // unconditionally, and using it is what records that something is broken.
-        //
-        // This one stays, because the value is the *absence* of the tick rather than the tick.
-        // A verdict is bound to the plan's content hash, so editing an automation clears it —
-        // which makes an empty box the answer to the one question nothing else can answer: have
-        // I confirmed this since it last changed? The engine cannot supply that. "Unverified" is
-        // per-action and mechanical; whether it did what you meant is only knowable by you.
-        var works = Fluent.Check(
-            "Works", entry.Health == HealthState.Works,
-            on => SetVerdict(entry, on ? HealthState.Works : HealthState.Untested),
-            Palette.Good);
-
-        works.Margin = new Thickness(0, 14, 0, 0);
-        works.ToolTip = entry.Health switch
-        {
-            HealthState.Works => "You have confirmed this does what you meant",
-            HealthState.NotWorking => "You reported this as broken. Tick once it works again.",
-            _ => "Tick once you have watched it do what you meant",
-        };
-
-        left.Children.Add(works);
-
         Grid.SetColumn(left, 0);
         split.Children.Add(left);
 
-        var actions = new StackPanel
+        var actions = new WrapPanel
         {
             Orientation = Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Top,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(12, 0, 0, 0),
         };
 
-        // Edit first: it is the most common reason to open a row. Only for approved automations,
-        // because saving from the builder approves what it saves — a dropped, unread file goes
-        // through Review first, and the host refuses to open one regardless.
-        if (!entry.NeedsApproval)
+        // Review first and accented when it is what unblocks the automation: it is then the one
+        // thing to do here. Edit only for approved automations, because saving from the builder
+        // approves what it saves — an unread file goes through Review first.
+        if (entry.NeedsApproval)
+        {
+            var review = Fluent.Primary("Review", Fluent.Read, () => Review(entry));
+            review.ToolTip = "See what it does, then approve it";
+            review.Margin = new Thickness(0, 0, 8, 0);
+            actions.Children.Add(review);
+        }
+        else
         {
             actions.Children.Add(Fluent.IconButton(
                 Fluent.Edit, "Edit", () => ShowBuilderEdit(entry), null,
                 "Change its name, hotkey or steps"));
         }
 
-        if (entry.NeedsApproval)
-        {
-            actions.Children.Add(Fluent.IconButton(
-                Fluent.Read, "Review", () => Review(entry), Palette.Accent,
-                "Read the plan and approve it"));
-        }
-
-        // Test run comes before Repair, because watching one is how you decide it needs repairing.
-        //
-        // Absent rather than disabled when the plan cannot run: the reason is always something
-        // the row already says, and usually the Review button beside it. An offered button that
-        // refuses would have to explain itself in the status line, and a refusal nobody reads is
-        // a button that does nothing.
+        // Absent rather than disabled when it cannot run: the reason is always something the row
+        // already says, usually beside the Review button.
         if (entry.CanTestRun)
         {
             actions.Children.Add(Fluent.IconButton(
@@ -725,16 +708,17 @@ public sealed class DashboardWindow : Window
                 "Run it now and watch each step"));
         }
 
-        // On every hotkey, not only ones that have run. The prompt is weaker without a transcript
-        // and says so, but "it has never worked once" is a repair request too, and gating the fix
-        // behind a run you cannot get is the wrong way round.
+        // On every automation, not only ones that have run: "it has never worked once" is a
+        // repair request too.
         actions.Children.Add(Fluent.IconButton(
             Fluent.Repair, "Repair", () => Repair(entry), null,
-            "Build a prompt to get this fixed"));
+            "Describe what went wrong and get help fixing it"));
 
-        actions.Children.Add(Fluent.IconButton(
+        var history = Fluent.IconButton(
             Fluent.History, "History", () => History(entry), null,
-            "Past versions, with a diff against what is on disk"));
+            "Earlier versions, and what restoring one would change");
+        history.Margin = new Thickness(0);
+        actions.Children.Add(history);
 
         Grid.SetColumn(actions, 1);
         split.Children.Add(actions);
@@ -743,42 +727,8 @@ public sealed class DashboardWindow : Window
         return panel;
     }
 
-    /// <summary>
-    /// Record whether the user says this does what they meant.
-    /// </summary>
-    /// <remarks>
-    /// Only ever called with Works or Untested now: reporting something as broken happens in the
-    /// repair dialog, because copying a repair prompt is a clearer statement of "this is broken"
-    /// than a checkbox, and it arrives with the complaint attached.
-    /// <para>
-    /// Clearing the tick drops straight to untested even from a reported fault, which is the
-    /// route back for an automation you no longer want flagged.
-    /// </para>
-    /// </remarks>
-    private void SetVerdict(DashboardEntry entry, HealthState state)
-    {
-        if (refreshing)
-        {
-            return;
-        }
-
-        host.SetHealth(entry.FileName, state, state == HealthState.Works ? null : entry.HealthNote);
-        Refresh();
-
-        Say(state switch
-        {
-            HealthState.Works => $"{entry.Name} confirmed working.",
-            _ => $"{entry.Name} is untested again.",
-        });
-    }
-
     private void Toggle(DashboardEntry entry, bool enabled)
     {
-        if (refreshing)
-        {
-            return;
-        }
-
         host.SetEnabled(entry.FileName, enabled);
         Refresh();
         Say($"{entry.Name} is {(enabled ? "on" : "off")}.");
@@ -796,32 +746,28 @@ public sealed class DashboardWindow : Window
     {
         var window = Fluent.Dialog(this, $"Review {entry.Name}", 760, 640);
 
-        var layout = new Grid { Margin = new Thickness(22) };
+        var layout = new Grid { Margin = new Thickness(24) };
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var top = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
         top.Children.Add(Fluent.Heading(entry.Name));
-        top.Children.Add(new TextBlock
-        {
-            Margin = new Thickness(0, 6, 0, 0),
-            FontSize = 12.5,
-            Foreground = Palette.Muted,
-            TextWrapping = TextWrapping.Wrap,
-            Text = $"{entry.Chord} will run this once approved. Read it first — approval is what "
-                 + "stops a file dropped into the folder from running on a keypress.",
-        });
+        var lead = Fluent.Caption(
+            $"{entry.Chord} runs this once you approve it. Read it first: approving is what stops "
+            + "a file someone dropped into the folder from running when you press a key.");
+        lead.Margin = new Thickness(0, 8, 0, 0);
+        top.Children.Add(lead);
 
         Grid.SetRow(top, 0);
         layout.Children.Add(top);
 
-        var body = Fluent.CodePanel(entry.Preview);
+        var body = Fluent.CodeCard(entry.Preview);
         Grid.SetRow(body, 1);
         layout.Children.Add(body);
 
         var buttons = Fluent.Buttons(
-            Fluent.IconButton(Fluent.Cross, "Close", window.Close),
+            Fluent.TextButton("Close", window.Close),
             Fluent.Primary("I have read this — approve", Fluent.Tick, () =>
             {
                 host.Approve(entry.FileName);
@@ -853,16 +799,10 @@ public sealed class DashboardWindow : Window
             return;
         }
 
-        if (TestRunWindow.Show(this, host, entry))
-        {
-            Refresh();
-            Say($"{entry.Name} — verdict recorded.");
-        }
-        else
-        {
-            // Refreshed either way. The run itself changes the row, because "last run" is on it.
-            Refresh();
-        }
+        TestRunWindow.Show(this, host, entry);
+
+        // The run itself changes the row, because "last run" is on it.
+        Refresh();
     }
 
     /// <summary>
@@ -891,28 +831,32 @@ public sealed class DashboardWindow : Window
         {
             var caption = new StackPanel { Orientation = Orientation.Horizontal };
             caption.Children.Add(Fluent.Glyph(
-                version.IsCurrent ? Fluent.Tick : Fluent.History, 13,
-                version.IsCurrent ? Palette.Good : Palette.Muted));
+                version.IsCurrent ? Fluent.Tick : Fluent.History, 16,
+                version.IsCurrent ? Palette.AccentText : Palette.Muted));
 
             caption.Children.Add(new TextBlock
             {
-                Text = version.IsCurrent ? $"{version.Summary}   ·   on disk now" : version.Summary,
-                Margin = new Thickness(10, 0, 0, 0),
+                Text = version.IsCurrent ? $"{version.Summary}  ·  current version" : version.Summary,
+                Margin = new Thickness(12, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-                FontSize = 12.5,
+                FontSize = Fluent.Type.Body,
             });
 
             var row = new Button
             {
                 Content = caption,
                 Foreground = version.IsCurrent ? Palette.Muted : Palette.Text,
-                Padding = new Thickness(12, 9, 12, 9),
-                Margin = new Thickness(0, 0, 0, 6),
+                Padding = new Thickness(16, 12, 16, 12),
+                Margin = new Thickness(0, 0, 0, 4),
                 HorizontalContentAlignment = HorizontalAlignment.Left,
                 Cursor = System.Windows.Input.Cursors.Hand,
                 IsEnabled = !version.IsCurrent,
                 Template = Fluent.ListButtonTemplate(),
+                FocusVisualStyle = Fluent.FocusRing(),
             };
+
+            System.Windows.Automation.AutomationProperties.SetName(
+                row, version.IsCurrent ? $"{version.Summary}, current version" : version.Summary);
 
             var id = version.Id;
 
@@ -946,20 +890,15 @@ public sealed class DashboardWindow : Window
             list.Children.Add(row);
         }
 
-        var layout = new Grid { Margin = new Thickness(22) };
+        var layout = new Grid { Margin = new Thickness(24) };
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        var top = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        var top = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
         top.Children.Add(Fluent.Heading("Version history"));
-        top.Children.Add(new TextBlock
-        {
-            Text = "Pick a version to see what restoring it would change.",
-            Margin = new Thickness(0, 6, 0, 0),
-            FontSize = 12.5,
-            Foreground = Palette.Muted,
-            TextWrapping = TextWrapping.Wrap,
-        });
+        var pick = Fluent.Caption("Pick a version to see what restoring it would change.");
+        pick.Margin = new Thickness(0, 8, 0, 0);
+        top.Children.Add(pick);
 
         Grid.SetRow(top, 0);
         layout.Children.Add(top);
@@ -993,7 +932,7 @@ public sealed class DashboardWindow : Window
 
         var window = Fluent.Dialog(this, $"Repair {entry.Name}", 780, 660);
 
-        var layout = new Grid { Margin = new Thickness(22) };
+        var layout = new Grid { Margin = new Thickness(24) };
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -1001,15 +940,11 @@ public sealed class DashboardWindow : Window
 
         var top = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
         top.Children.Add(Fluent.Heading("What went wrong?"));
-        top.Children.Add(new TextBlock
-        {
-            Text = "Describe what it did and what it should have done. That sentence, the plan "
-                 + "and the run below all go into the prompt.",
-            Margin = new Thickness(0, 6, 0, 0),
-            FontSize = 12.5,
-            Foreground = Palette.Muted,
-            TextWrapping = TextWrapping.Wrap,
-        });
+        var ask = Fluent.Caption(
+            "Describe what it did and what it should have done. Your words, its steps and the "
+            + "last run all go into the request for a fix.");
+        ask.Margin = new Thickness(0, 8, 0, 0);
+        top.Children.Add(ask);
 
         Grid.SetRow(top, 0);
         layout.Children.Add(top);
@@ -1024,23 +959,19 @@ public sealed class DashboardWindow : Window
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         });
 
+        System.Windows.Automation.AutomationProperties.SetName(complaint, "What went wrong");
         Grid.SetRow(complaint, 1);
         layout.Children.Add(complaint);
 
-        var body = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
+        var body = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
 
-        body.Children.Add(new TextBlock
-        {
-            Text = run is null ? "It has not run yet." : "The last run",
-            Foreground = Palette.Muted,
-            FontSize = 12,
-            FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 0, 0, 6),
-        });
+        var lastRun = Fluent.Section(run is null ? "It hasn't run yet" : "The last run");
+        lastRun.Margin = new Thickness(0, 0, 0, 8);
+        body.Children.Add(lastRun);
 
         if (run is not null)
         {
-            var transcript = Fluent.CodePanel(run.Transcript);
+            var transcript = Fluent.CodeCard(run.Transcript);
             transcript.MaxHeight = 280;
             body.Children.Add(transcript);
         }
@@ -1051,14 +982,14 @@ public sealed class DashboardWindow : Window
         var said = new TextBlock
         {
             Foreground = Palette.Muted,
-            FontSize = 12,
+            FontSize = Fluent.Type.Caption,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 10, 0, 0),
         };
 
         var buttons = Fluent.Buttons(
-            Fluent.IconButton(Fluent.Cross, "Close", window.Close),
-            Fluent.Primary("Copy repair prompt", Fluent.Repair, () =>
+            Fluent.TextButton("Close", window.Close),
+            Fluent.Primary("Copy repair request", Fluent.Repair, () =>
         {
             try
             {
@@ -1100,7 +1031,7 @@ public sealed class DashboardWindow : Window
     {
         chord = new ChordField(host);
 
-        var page = new Grid { Margin = new Thickness(20) };
+        var page = new Grid { Margin = new Thickness(28, 20, 28, 16) };
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
@@ -1114,17 +1045,11 @@ public sealed class DashboardWindow : Window
         };
 
         var back = Fluent.GlyphButton(Fluent.Back, "Back", BackFromAuthoring, Palette.Text);
-        back.Margin = new Thickness(0, 0, 12, 0);
+        back.Margin = new Thickness(-8, 0, 8, 0);
+        back.VerticalAlignment = VerticalAlignment.Center;
         top.Children.Add(back);
 
-        top.Children.Add(new TextBlock
-        {
-            Text = "Describe it with AI",
-            FontSize = 26,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = Palette.Text,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
+        top.Children.Add(Fluent.Title("Describe it with AI"));
 
         var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
         top.Margin = new Thickness(0, 0, 0, 8);
@@ -1151,7 +1076,7 @@ public sealed class DashboardWindow : Window
         };
 
         prompt.Children.Add(Fluent.IconButton(
-            Fluent.Read, "Copy prompt for Claude Code", CopyPrompt, Palette.Accent,
+            Fluent.Read, "Copy prompt for Claude Code", CopyPrompt, Palette.AccentText,
             "Copy a prompt describing this, with the schema and the rules"));
 
         form.Children.Add(prompt);
@@ -1202,18 +1127,16 @@ public sealed class DashboardWindow : Window
 
         row.Children.Add(new Border
         {
-            Width = 20,
-            Height = 20,
-            CornerRadius = new CornerRadius(10),
+            Width = 22,
+            Height = 22,
+            CornerRadius = new CornerRadius(11),
             Background = Palette.Selection,
-            BorderBrush = Palette.Edge,
-            BorderThickness = new Thickness(1),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
             {
                 Text = number.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                FontSize = 11,
-                Foreground = Palette.Accent,
+                FontSize = Fluent.Type.Caption,
+                Foreground = Palette.Text,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             },
@@ -1222,9 +1145,9 @@ public sealed class DashboardWindow : Window
         row.Children.Add(new TextBlock
         {
             Text = text,
-            FontSize = 13,
-            FontWeight = FontWeights.Medium,
-            Foreground = Palette.Soft,
+            FontSize = Fluent.Type.Body,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Palette.Text,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(10, 0, 0, 0),
         });
@@ -1594,14 +1517,6 @@ public sealed class DashboardWindow : Window
 
     /// <summary>Say something on the authoring screen rather than on the list.</summary>
     private void SayHere(string message) => pageStatus.Text = message;
-
-    private static TextBlock Label(string text) => new()
-    {
-        Text = text,
-        Foreground = Palette.Muted,
-        FontSize = 11,
-        Margin = new Thickness(0, 8, 0, 4),
-    };
 
     private static TextBox Field(int minLines) => Fluent.Input(new TextBox
     {

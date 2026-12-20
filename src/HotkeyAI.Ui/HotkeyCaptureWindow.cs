@@ -19,7 +19,7 @@ internal sealed class HotkeyCaptureWindow : Window
 {
     private readonly IDashboardHost host;
     private readonly string fileName;
-    private readonly TextBlock chordText;
+    private readonly Border chordHost;
     private readonly TextBlock verdict;
     private readonly Button save;
 
@@ -38,9 +38,7 @@ internal sealed class HotkeyCaptureWindow : Window
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
         Icon = TrayIcon.WindowIcon();
-        Background = Palette.Surface;
-        Foreground = Palette.Text;
-        FontFamily = new FontFamily("Segoe UI");
+        Fluent.Chrome(this);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         var layout = new StackPanel { Margin = new Thickness(24) };
@@ -50,37 +48,31 @@ internal sealed class HotkeyCaptureWindow : Window
         {
             Text = "Press the combination you want.",
             Foreground = Palette.Muted,
-            FontSize = 12.5,
+            FontSize = Fluent.Type.Body,
             Margin = new Thickness(0, 6, 0, 0),
         });
 
-        // The chord, drawn as the key it will become, so what you are pressing and what the row
+        // The chord, drawn as the keys it will become, so what you are pressing and what the row
         // will show are the same picture.
-        chordText = new TextBlock
-        {
-            Text = current,
-            Foreground = Palette.Text,
-            FontSize = 24,
-            FontFamily = new FontFamily("Consolas"),
-            HorizontalAlignment = HorizontalAlignment.Center,
-        };
-
-        layout.Children.Add(new Border
+        chordHost = new Border
         {
             Background = Palette.Raised,
-            BorderBrush = Palette.Edge,
+            BorderBrush = Palette.CardStroke,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(18, 16, 18, 16),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(18, 20, 18, 20),
             Margin = new Thickness(0, 16, 0, 10),
-            Child = chordText,
-        });
+            MinHeight = 76,
+        };
+
+        ShowChord(current);
+        layout.Children.Add(chordHost);
 
         verdict = new TextBlock
         {
             Text = "Waiting for a keypress.",
             Foreground = Palette.Muted,
-            FontSize = 12.5,
+            FontSize = Fluent.Type.Body,
             TextWrapping = TextWrapping.Wrap,
             HorizontalAlignment = HorizontalAlignment.Center,
         };
@@ -94,7 +86,7 @@ internal sealed class HotkeyCaptureWindow : Window
             Text = "A combination held by a low-level keyboard hook — some AutoHotkey scripts, "
                  + "push-to-talk — looks free here and then never fires.",
             Foreground = Palette.Muted,
-            FontSize = 11,
+            FontSize = Fluent.Type.Caption,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 14, 0, 0),
         });
@@ -103,7 +95,8 @@ internal sealed class HotkeyCaptureWindow : Window
         save.IsEnabled = false;
         save.Focusable = false;
 
-        var cancel = Fluent.IconButton(Fluent.Cross, "Cancel  (Esc)", Close);
+        var cancel = Fluent.TextButton("Cancel", Close);
+        cancel.ToolTip = "Esc";
         cancel.Focusable = false;
 
         layout.Children.Add(Fluent.Buttons(cancel, save));
@@ -128,8 +121,14 @@ internal sealed class HotkeyCaptureWindow : Window
                 Close();
             }
         };
-        SourceInitialized += (_, _) => HotkeyAI.Windows.WindowTheme.UseDarkTitleBar(
-            new System.Windows.Interop.WindowInteropHelper(this).Handle);
+    }
+
+    /// <summary>Draw the chord as key chips, large: it is the subject of this window.</summary>
+    private void ShowChord(string chord)
+    {
+        var chips = Fluent.KeyChips(chord, fontSize: 18);
+        chips.HorizontalAlignment = HorizontalAlignment.Center;
+        chordHost.Child = chips;
     }
 
     /// <summary>Show the capture window; returns true if the automation was rebound.</summary>
@@ -161,7 +160,7 @@ internal sealed class HotkeyCaptureWindow : Window
         {
             // Modifiers only so far. Show them so the window feels responsive while the user is
             // still reaching for the third key.
-            chordText.Text = Describe(Held());
+            ShowChord(Describe(Held()));
             verdict.Text = "Now press a key.";
             verdict.Foreground = Palette.Muted;
             save.IsEnabled = false;
@@ -169,7 +168,7 @@ internal sealed class HotkeyCaptureWindow : Window
         }
 
         captured = chord;
-        chordText.Text = Describe(chord);
+        ShowChord(Describe(chord));
 
         var availability = host.CheckHotkey(fileName, chord);
         verdict.Text = availability.Message;

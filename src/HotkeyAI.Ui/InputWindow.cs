@@ -17,12 +17,12 @@ internal sealed class InputWindow : OverlayWindow
         {
             Text = defaultValue ?? "",
             Background = Brushes.Transparent,
-            Foreground = Palette.Text,
-            CaretBrush = Palette.Accent,
-            BorderThickness = new Thickness(0),
-            FontSize = 19,
-            Margin = new Thickness(20, 4, 20, 16),
+            Margin = new Thickness(20, 0, 20, 18),
         };
+
+        Fluent.Input(entry);
+        entry.FontSize = 16;
+        entry.MinHeight = 40;
 
         entry.PreviewKeyDown += (_, e) =>
         {
@@ -41,21 +41,26 @@ internal sealed class InputWindow : OverlayWindow
         {
             Text = prompt,
             Foreground = Palette.Text,
-            FontSize = 14,
+            FontSize = Fluent.Type.Body,
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(20, 18, 20, 12),
         });
 
         layout.Children.Add(entry);
-        layout.Children.Add(new Border { Height = 1, Background = Palette.Edge });
-
         var hints = Fluent.HintBar(
             Fluent.KeyHint("Enter", "confirm"),
             Fluent.KeyHint("Esc", "cancel"));
 
-        hints.Margin = new Thickness(20, 11, 20, 13);
-        layout.Children.Add(hints);
+        hints.Margin = new Thickness(20, 12, 20, 14);
+        layout.Children.Add(new Border
+        {
+            Background = Palette.Surface,
+            BorderBrush = Palette.CardStroke,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            CornerRadius = new CornerRadius(0, 0, 8, 8),
+            Child = hints,
+        });
 
         Card.Child = layout;
 
