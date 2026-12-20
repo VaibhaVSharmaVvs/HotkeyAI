@@ -88,7 +88,7 @@ src/        HotkeyAI.Core                  DSL, schema, validators — no Window
 tests/      HotkeyAI.Core.Tests            conformance, validators, error quality
             HotkeyAI.Engine.Tests          safety controls and execution, via FakeDesktop
             HotkeyAI.Windows.Tests         the pure decisions in the Win32 layer; Windows-only
-            corpus/plans                   58 golden plans: the regression suite
+            corpus/plans                   59 golden plans: the regression suite
             corpus/rendered                their pinned previews, one file per plan
             Shared/                        linked into both cross-platform test projects
 ```
@@ -129,11 +129,13 @@ tests/      HotkeyAI.Core.Tests            conformance, validators, error qualit
 
 ### The regression corpus
 
-`tests/corpus/plans` holds 58 plans that must survive every change to the DSL, and
+`tests/corpus/plans` holds 59 plans that must survive every change to the DSL, and
 `tests/corpus/rendered` holds the preview each one produces. Between them they pin what an
 automation *means*: the validator's verdict, the round trip through JSON, and the text a user
 reads before approving. Fifteen are realistic automations; the rest each pin one dimension —
-a postcondition type, a predicate, a nesting depth, a selector field.
+a postcondition type, a predicate, a nesting depth, a selector field — and
+`catalog-every-entry` pins what each builder catalog action (`src/HotkeyAI.Core/Catalog`)
+compiles to. Regenerate that one only when a catalog entry's version is bumped.
 
 Changing the renderer deliberately means regenerating the previews and **reading the diff**:
 

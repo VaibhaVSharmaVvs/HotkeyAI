@@ -1,0 +1,65 @@
+Builder: every catalog action
+One step per builder catalog entry, compiled by DraftCompiler. Pins what each entry compiles to and how it previews; regenerate it only when an entry's version is bumped.
+
+Hotkey     Ctrl + Shift + F9
+Variables  s9_folders: pathList, s9_chosen: path, s18_text: text
+
+Steps
+  1. [s1] Launch notepad
+      (verified) process "Notepad" is running within 15000 ms
+  2. [s1b] Wait for the window with process "Notepad" to appear
+      (verified) the window with process "Notepad" exists
+  3. [s2] Launch vscode with C:\Corpus\repos\alpha
+      (verified) process "Code" is running within 15000 ms
+  4. [s3] Focus the window with process "slack"
+      (verified) "slack" owns the foreground window
+  5. [s4] Terminate process "Discord"
+      (unverified)
+      on failure: continue to the next action
+  6. [s5] Maximize the window with process "chrome"
+      (unverified)
+  7. [s6] Minimize the window with process "Notepad"
+      (unverified)
+  8. [s7] Open C:\Corpus\Downloads with its default application
+      (unverified)
+  9. [s8] Open C:\Corpus\notes\today.md with its default application
+      (unverified)
+  10. [s9] List folders in C:\Corpus\repos (depth 1) into ${s9_folders}
+      (unverified)
+  11. [s9b] Ask the user to pick from ${s9_folders} into ${s9_chosen} — "Open which folder?"
+      (unverified)
+  12. [s9c] Launch vscode with ${s9_chosen}
+      (verified) process "Code" is running within 15000 ms
+  13. [s10] Launch chrome with https://example.com/
+      (verified) process "chrome" is running within 15000 ms
+  14. [s11] Send the system media play pause command
+      (unverified)
+  15. [s12] Send the system media next track command
+      (unverified)
+  16. [s13] Send the system media previous track command
+      (unverified)
+  17. [s14] Send the system volume up command
+      (unverified)
+  18. [s15] Send the system volume down command
+      (unverified)
+  19. [s16] Send the system volume mute command
+      (unverified)
+  20. [s17] Copy 22 characters to the clipboard (shown below)
+      text (22 characters):
+      | Kind regards,
+      | The team
+      ! This text contains newlines or shell characters. Typed into a terminal it would run as commands.
+      (verified) the clipboard equals "Kind regards,
+The team"
+  21. [s17b] Press Ctrl + V in the focused window
+      (unverified)
+  22. [s18] Prompt the user: "Ticket number?" into ${s18_text}
+      (unverified)
+  23. [s18b] Type "${s18_text}" into the focused window
+      (unverified)
+  24. [s19] Show a info toast: "All steps ran."
+      (unverified)
+  25. [s20] Wait 500 ms
+
+7 of 25 actions carry a postcondition the engine can check.
+The rest are reported as unverified: the engine will run them but cannot confirm they had any effect.

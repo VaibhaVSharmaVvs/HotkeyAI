@@ -1,0 +1,473 @@
+{
+  "schemaVersion": 1,
+  "name": "Builder: every catalog action",
+  "description": "One step per builder catalog entry, compiled by DraftCompiler. Pins what each entry compiles to and how it previews; regenerate it only when an entry\u0027s version is bumped.",
+  "trigger": {
+    "type": "hotkey",
+    "keys": [
+      "CTRL",
+      "SHIFT",
+      "F9"
+    ]
+  },
+  "variables": [
+    {
+      "name": "s9_folders",
+      "type": "pathList"
+    },
+    {
+      "name": "s9_chosen",
+      "type": "path"
+    },
+    {
+      "name": "s18_text",
+      "type": "text"
+    }
+  ],
+  "actions": [
+    {
+      "type": "launch_process",
+      "app": "notepad",
+      "argv": [],
+      "timeoutMs": 15000,
+      "onError": "abort",
+      "expect": {
+        "type": "process_running",
+        "processName": "Notepad",
+        "withinMs": 15000
+      },
+      "id": "s1",
+      "origin": {
+        "catalog": "open_app",
+        "version": 1,
+        "step": 0,
+        "params": [
+          {
+            "name": "app",
+            "value": "notepad"
+          },
+          {
+            "name": "waitUntilReady",
+            "value": "true"
+          }
+        ]
+      }
+    },
+    {
+      "type": "wait_for_window",
+      "selector": {
+        "processName": "Notepad"
+      },
+      "timeoutMs": 20000,
+      "onError": "abort",
+      "expect": {
+        "type": "window_exists",
+        "selector": {
+          "processName": "Notepad"
+        }
+      },
+      "id": "s1b"
+    },
+    {
+      "type": "launch_process",
+      "app": "vscode",
+      "argv": [
+        "C:\\Corpus\\repos\\alpha"
+      ],
+      "timeoutMs": 15000,
+      "onError": "abort",
+      "expect": {
+        "type": "process_running",
+        "processName": "Code",
+        "withinMs": 15000
+      },
+      "id": "s2",
+      "origin": {
+        "catalog": "open_app_with_path",
+        "version": 1,
+        "step": 1,
+        "params": [
+          {
+            "name": "app",
+            "value": "vscode"
+          },
+          {
+            "name": "path",
+            "value": "C:\\Corpus\\repos\\alpha"
+          },
+          {
+            "name": "waitUntilReady",
+            "value": "false"
+          }
+        ]
+      }
+    },
+    {
+      "type": "focus_window",
+      "selector": {
+        "processName": "slack"
+      },
+      "timeoutMs": 5000,
+      "onError": "abort",
+      "expect": {
+        "type": "foreground_process_is",
+        "processName": "slack"
+      },
+      "id": "s3",
+      "origin": {
+        "catalog": "switch_to_app",
+        "version": 1,
+        "step": 2,
+        "params": [
+          {
+            "name": "app",
+            "value": "slack"
+          }
+        ]
+      }
+    },
+    {
+      "type": "terminate_process",
+      "processName": "Discord",
+      "force": false,
+      "timeoutMs": 10000,
+      "onError": "continue",
+      "id": "s4",
+      "origin": {
+        "catalog": "close_app",
+        "version": 1,
+        "step": 3,
+        "params": [
+          {
+            "name": "app",
+            "value": "discord"
+          },
+          {
+            "name": "force",
+            "value": "false"
+          }
+        ]
+      }
+    },
+    {
+      "type": "maximize_window",
+      "selector": {
+        "processName": "chrome"
+      },
+      "timeoutMs": 5000,
+      "onError": "abort",
+      "id": "s5",
+      "origin": {
+        "catalog": "maximize_window",
+        "version": 1,
+        "step": 4,
+        "params": [
+          {
+            "name": "app",
+            "value": "chrome"
+          }
+        ]
+      }
+    },
+    {
+      "type": "minimize_window",
+      "selector": {
+        "processName": "Notepad"
+      },
+      "timeoutMs": 5000,
+      "onError": "abort",
+      "id": "s6",
+      "origin": {
+        "catalog": "minimize_window",
+        "version": 1,
+        "step": 5,
+        "params": [
+          {
+            "name": "app",
+            "value": "notepad"
+          }
+        ]
+      }
+    },
+    {
+      "type": "open_path",
+      "path": "C:\\Corpus\\Downloads",
+      "timeoutMs": 10000,
+      "onError": "abort",
+      "id": "s7",
+      "origin": {
+        "catalog": "open_folder",
+        "version": 1,
+        "step": 6,
+        "params": [
+          {
+            "name": "folder",
+            "value": "C:\\Corpus\\Downloads"
+          }
+        ]
+      }
+    },
+    {
+      "type": "open_path",
+      "path": "C:\\Corpus\\notes\\today.md",
+      "timeoutMs": 10000,
+      "onError": "abort",
+      "id": "s8",
+      "origin": {
+        "catalog": "open_file",
+        "version": 1,
+        "step": 7,
+        "params": [
+          {
+            "name": "file",
+            "value": "C:\\Corpus\\notes\\today.md"
+          }
+        ]
+      }
+    },
+    {
+      "type": "list_directories",
+      "path": "C:\\Corpus\\repos",
+      "depth": 1,
+      "into": "s9_folders",
+      "timeoutMs": 10000,
+      "onError": "abort",
+      "id": "s9",
+      "origin": {
+        "catalog": "pick_project_and_open",
+        "version": 1,
+        "step": 8,
+        "params": [
+          {
+            "name": "folder",
+            "value": "C:\\Corpus\\repos"
+          },
+          {
+            "name": "app",
+            "value": "vscode"
+          }
+        ]
+      }
+    },
+    {
+      "type": "show_picker",
+      "source": "s9_folders",
+      "prompt": "Open which folder?",
+      "into": "s9_chosen",
+      "timeoutMs": 60000,
+      "onError": "abort",
+      "id": "s9b"
+    },
+    {
+      "type": "launch_process",
+      "app": "vscode",
+      "argv": [
+        "${s9_chosen}"
+      ],
+      "timeoutMs": 15000,
+      "onError": "abort",
+      "expect": {
+        "type": "process_running",
+        "processName": "Code",
+        "withinMs": 15000
+      },
+      "id": "s9c"
+    },
+    {
+      "type": "launch_process",
+      "app": "chrome",
+      "argv": [
+        "https://example.com/"
+      ],
+      "timeoutMs": 15000,
+      "onError": "abort",
+      "expect": {
+        "type": "process_running",
+        "processName": "chrome",
+        "withinMs": 15000
+      },
+      "id": "s10",
+      "origin": {
+        "catalog": "open_website",
+        "version": 1,
+        "step": 9,
+        "params": [
+          {
+            "name": "url",
+            "value": "https://example.com/"
+          },
+          {
+            "name": "browser",
+            "value": "chrome"
+          }
+        ]
+      }
+    },
+    {
+      "type": "send_appcommand",
+      "command": "media_play_pause",
+      "onError": "abort",
+      "id": "s11",
+      "origin": {
+        "catalog": "media_play_pause",
+        "version": 1,
+        "step": 10,
+        "params": []
+      }
+    },
+    {
+      "type": "send_appcommand",
+      "command": "media_next_track",
+      "onError": "abort",
+      "id": "s12",
+      "origin": {
+        "catalog": "media_next",
+        "version": 1,
+        "step": 11,
+        "params": []
+      }
+    },
+    {
+      "type": "send_appcommand",
+      "command": "media_previous_track",
+      "onError": "abort",
+      "id": "s13",
+      "origin": {
+        "catalog": "media_previous",
+        "version": 1,
+        "step": 12,
+        "params": []
+      }
+    },
+    {
+      "type": "send_appcommand",
+      "command": "volume_up",
+      "onError": "abort",
+      "id": "s14",
+      "origin": {
+        "catalog": "volume_up",
+        "version": 1,
+        "step": 13,
+        "params": []
+      }
+    },
+    {
+      "type": "send_appcommand",
+      "command": "volume_down",
+      "onError": "abort",
+      "id": "s15",
+      "origin": {
+        "catalog": "volume_down",
+        "version": 1,
+        "step": 14,
+        "params": []
+      }
+    },
+    {
+      "type": "send_appcommand",
+      "command": "volume_mute",
+      "onError": "abort",
+      "id": "s16",
+      "origin": {
+        "catalog": "volume_mute",
+        "version": 1,
+        "step": 15,
+        "params": []
+      }
+    },
+    {
+      "type": "set_clipboard",
+      "text": "Kind regards,\nThe team",
+      "onError": "abort",
+      "expect": {
+        "type": "clipboard_matches",
+        "equals": "Kind regards,\nThe team"
+      },
+      "id": "s17",
+      "origin": {
+        "catalog": "paste_snippet",
+        "version": 1,
+        "step": 16,
+        "params": [
+          {
+            "name": "text",
+            "value": "Kind regards,\nThe team"
+          }
+        ]
+      }
+    },
+    {
+      "type": "send_keys",
+      "keys": [
+        "CTRL",
+        "V"
+      ],
+      "onError": "abort",
+      "id": "s17b"
+    },
+    {
+      "type": "show_input",
+      "prompt": "Ticket number?",
+      "into": "s18_text",
+      "timeoutMs": 60000,
+      "onError": "abort",
+      "id": "s18",
+      "origin": {
+        "catalog": "ask_and_type",
+        "version": 1,
+        "step": 17,
+        "params": [
+          {
+            "name": "prompt",
+            "value": "Ticket number?"
+          }
+        ]
+      }
+    },
+    {
+      "type": "type_text",
+      "text": "${s18_text}",
+      "onError": "abort",
+      "id": "s18b"
+    },
+    {
+      "type": "notify",
+      "message": "All steps ran.",
+      "level": "info",
+      "onError": "abort",
+      "id": "s19",
+      "origin": {
+        "catalog": "notify",
+        "version": 1,
+        "step": 18,
+        "params": [
+          {
+            "name": "message",
+            "value": "All steps ran."
+          },
+          {
+            "name": "level",
+            "value": "info"
+          }
+        ]
+      }
+    },
+    {
+      "type": "wait",
+      "durationMs": 500,
+      "onError": "abort",
+      "id": "s20",
+      "origin": {
+        "catalog": "wait",
+        "version": 1,
+        "step": 19,
+        "params": [
+          {
+            "name": "seconds",
+            "value": "0.5"
+          }
+        ]
+      }
+    }
+  ]
+}
