@@ -412,21 +412,6 @@ public sealed class CatalogAdversarialTests
         Assert.True(result.CanSave, Errors(result));
     }
 
-    [Fact(Skip = "SUPERSEDED by the fix for InsertingAStepBeforeAHandEditedAskAndTypeDoesNotCollideOnVariables: the form step now compiles to s1r2_text, so this draft no longer collides and is legitimately saveable. Placement of a clash the compiler cannot avoid is pinned by AClashBetweenTwoAdvancedStepsIsPlacedOnAStep.")]
-    public void ACollisionWithAnAdvancedStepIsReportedOnTheAdvancedStepOrTheFormButNeverUnplaced()
-    {
-        var raw = new ShowInputAction { Id = "x", Prompt = "p", Into = "s1_text", TimeoutMs = 1000 };
-        var draft = DraftOf(Sample("ask_and_type"), new AdvancedStep([raw])) with
-        {
-            ExtraVariables = [new VariableDeclaration { Name = "s1_text", Type = VariableType.Text }],
-        };
-
-        var result = Compile(draft);
-
-        Assert.False(result.CanSave);
-        Assert.All(result.Errors, e => Assert.NotNull(e.Step));
-    }
-
     [Fact]
     public void AClashBetweenTwoAdvancedStepsIsPlacedOnAStep()
     {
