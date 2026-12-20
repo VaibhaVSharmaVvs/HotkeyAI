@@ -1,6 +1,6 @@
 Predicate: process not running
 
-Trigger    Ctrl + Alt + W
+Hotkey     Ctrl + Alt + W
 
 Steps
   1. [s1] If process "Code" is not running

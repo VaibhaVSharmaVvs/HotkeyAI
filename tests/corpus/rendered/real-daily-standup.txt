@@ -1,6 +1,6 @@
 Daily Standup
 
-Trigger    Ctrl + Alt + B
+Hotkey     Ctrl + Alt + B
 
 Steps
   1. [s1] If process "ms-teams" is not running

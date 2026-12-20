@@ -1,6 +1,6 @@
 Search the Clipboard
 
-Trigger    Ctrl + Alt + N
+Hotkey     Ctrl + Alt + N
 Variables  query: text
 
 Steps

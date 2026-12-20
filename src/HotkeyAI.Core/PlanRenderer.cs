@@ -39,7 +39,7 @@ public static class PlanRenderer
         }
 
         text.AppendLine();
-        text.AppendLine(CultureInfo.InvariantCulture, $"Trigger    {DescribeTrigger(automation.Trigger)}");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Hotkey     {DescribeTrigger(automation.Trigger)}");
 
         if (automation.Variables.Count > 0)
         {

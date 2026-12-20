@@ -1,6 +1,6 @@
 Focus Mode
 
-Trigger    Ctrl + Alt + C
+Hotkey     Ctrl + Alt + C
 
 Steps
   1. [s1] Ask the window with process "slack" to close

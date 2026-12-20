@@ -1,6 +1,6 @@
 Abort: with a reason
 
-Trigger    Ctrl + Alt + Shift + Z
+Hotkey     Ctrl + Alt + Shift + Z
 
 Steps
   1. [s1] If process "never-running" is running

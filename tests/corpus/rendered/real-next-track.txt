@@ -1,6 +1,6 @@
 Next Track
 
-Trigger    Ctrl + Alt + I
+Hotkey     Ctrl + Alt + I
 
 Steps
   1. [s1] Send the system media next track command

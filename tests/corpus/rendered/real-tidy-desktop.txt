@@ -1,6 +1,6 @@
 Tidy Desktop
 
-Trigger    Ctrl + Alt + J
+Hotkey     Ctrl + Alt + J
 Variables  junk: pathList, one: path, there: boolean
 
 Steps

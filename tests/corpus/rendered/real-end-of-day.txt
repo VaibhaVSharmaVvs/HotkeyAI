@@ -1,6 +1,6 @@
 End of Day
 
-Trigger    Ctrl + Alt + O
+Hotkey     Ctrl + Alt + O
 
 Steps
   1. [s1] Ask the window with process "Code" to close

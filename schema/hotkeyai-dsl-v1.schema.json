@@ -375,6 +375,57 @@
       "description": "Optional note about why this action exists. Shown in the plan preview.",
       "type": "string"
     },
+    "ActionOrigin": {
+      "description": "Bookkeeping written by the in-app automation builder, never by hand and never by a planner: omit it. It records which builder action (a 'catalog' entry such as open_app) produced this primitive, so the builder can reopen the automation as a form. It has no effect on execution, verification or the preview. The builder writes it on the first primitive of each builder step; primitives that follow without an origin belong to the same step. If the primitives no longer match what the recorded catalog entry would produce, the builder shows them as raw actions instead of guessing, so a stale or edited origin is harmless.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "catalog",
+        "version",
+        "step",
+        "params"
+      ],
+      "properties": {
+        "catalog": {
+          "description": "Id of the builder catalog entry that produced this step, for example 'open_app'.",
+          "type": "string"
+        },
+        "version": {
+          "description": "Version of that catalog entry at the time the step was compiled. A different version is reopened as raw actions rather than reinterpreted.",
+          "type": "integer"
+        },
+        "step": {
+          "description": "Zero-based position of this step in the builder's list of steps.",
+          "type": "integer"
+        },
+        "params": {
+          "description": "The values the user entered in the builder form for this step, one entry per form field, as text.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OriginParam"
+          }
+        }
+      }
+    },
+    "OriginParam": {
+      "description": "One builder form field and the text the user entered for it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "value"
+      ],
+      "properties": {
+        "name": {
+          "description": "The form field's name, as the catalog entry defines it.",
+          "type": "string"
+        },
+        "value": {
+          "description": "The field's value as text: booleans are 'true' or 'false', seconds are a decimal number.",
+          "type": "string"
+        }
+      }
+    },
     "LaunchProcess": {
       "description": "Start an application. Prefer 'app' over 'path': naming a logical application lets the engine resolve the real executable from its registry of known install locations, which is what makes this robust across machines and updates. Use 'path' only for an executable the registry does not know.",
       "type": "object",
@@ -423,6 +474,9 @@
         "comment": {
           "$ref": "#/$defs/ActionComment"
         },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
         },
@@ -460,6 +514,9 @@
         "comment": {
           "$ref": "#/$defs/ActionComment"
         },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
         },
@@ -493,6 +550,9 @@
         "comment": {
           "$ref": "#/$defs/ActionComment"
         },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
         },
@@ -524,6 +584,9 @@
         },
         "comment": {
           "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
         },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
@@ -557,6 +620,9 @@
         "comment": {
           "$ref": "#/$defs/ActionComment"
         },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
         },
@@ -588,6 +654,9 @@
         },
         "comment": {
           "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
         },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
@@ -642,6 +711,9 @@
         "comment": {
           "$ref": "#/$defs/ActionComment"
         },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
         },
@@ -674,6 +746,9 @@
         "comment": {
           "$ref": "#/$defs/ActionComment"
         },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
         },
@@ -705,6 +780,9 @@
         },
         "comment": {
           "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
         },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
@@ -746,6 +824,9 @@
         "comment": {
           "$ref": "#/$defs/ActionComment"
         },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
         },
@@ -778,6 +859,9 @@
         },
         "comment": {
           "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
         },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
@@ -824,6 +908,9 @@
         "comment": {
           "$ref": "#/$defs/ActionComment"
         },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
         },
@@ -865,6 +952,9 @@
         },
         "comment": {
           "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
         },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
@@ -912,6 +1002,9 @@
         "comment": {
           "$ref": "#/$defs/ActionComment"
         },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
         },
@@ -950,6 +1043,9 @@
         "comment": {
           "$ref": "#/$defs/ActionComment"
         },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
         },
@@ -982,6 +1078,9 @@
         },
         "comment": {
           "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
         },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
@@ -1016,6 +1115,9 @@
         "comment": {
           "$ref": "#/$defs/ActionComment"
         },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
         },
@@ -1048,6 +1150,9 @@
         },
         "comment": {
           "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
         },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
@@ -1091,6 +1196,9 @@
         "comment": {
           "$ref": "#/$defs/ActionComment"
         },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
         },
@@ -1132,6 +1240,9 @@
         },
         "comment": {
           "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
         },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
@@ -1175,6 +1286,9 @@
         "comment": {
           "$ref": "#/$defs/ActionComment"
         },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
         "timeoutMs": {
           "$ref": "#/$defs/TimeoutMs"
         },
@@ -1208,6 +1322,9 @@
         "comment": {
           "$ref": "#/$defs/ActionComment"
         },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
         "onError": {
           "$ref": "#/$defs/OnError"
         }
@@ -1233,6 +1350,9 @@
         },
         "comment": {
           "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
         }
       }
     },
@@ -1513,6 +1633,9 @@
         },
         "comment": {
           "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
         }
       }
     },
@@ -1551,6 +1674,9 @@
         },
         "comment": {
           "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
         }
       }
     },
@@ -1592,6 +1718,9 @@
         },
         "comment": {
           "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
         }
       }
     },
@@ -1633,6 +1762,9 @@
         },
         "comment": {
           "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
         }
       }
     },

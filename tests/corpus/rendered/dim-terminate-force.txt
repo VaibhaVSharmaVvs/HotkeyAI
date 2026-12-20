@@ -1,6 +1,6 @@
 Terminate: forced and polite
 
-Trigger    Ctrl + Shift + F1
+Hotkey     Ctrl + Shift + F1
 
 Steps
   1. [s1] Terminate process "polite"

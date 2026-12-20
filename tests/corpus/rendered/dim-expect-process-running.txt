@@ -1,6 +1,6 @@
 Expect: process running
 
-Trigger    Ctrl + Alt + P
+Hotkey     Ctrl + Alt + P
 
 Steps
   1. [s1] Launch notepad

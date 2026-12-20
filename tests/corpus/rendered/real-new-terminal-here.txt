@@ -1,6 +1,6 @@
 New Terminal Here
 
-Trigger    Ctrl + Alt + F
+Hotkey     Ctrl + Alt + F
 Variables  folder: text
 
 Steps

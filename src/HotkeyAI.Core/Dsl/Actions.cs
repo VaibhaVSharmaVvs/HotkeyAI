@@ -9,7 +9,7 @@ namespace HotkeyAI.Core.Dsl;
 /// <c>oneOf</c> in both directions, so neither side can drift.
 /// </summary>
 /// <remarks>
-/// Only <c>id</c> and <c>comment</c> live here because only those are universal. Actions
+/// Only <c>id</c>, <c>comment</c> and <c>origin</c> live here because only those are universal. Actions
 /// that cannot be verified (<c>wait</c>, <c>abort</c>) or that contain other actions
 /// (<c>if</c>, <c>foreach</c>) deliberately do not inherit <c>timeoutMs</c>/<c>expect</c> â€”
 /// the type system mirrors the schema rather than offering fields the schema rejects.
@@ -44,6 +44,12 @@ public abstract record HotkeyAction
 {
     [JsonPropertyName("id")] public string? Id { get; init; }
     [JsonPropertyName("comment")] public string? Comment { get; init; }
+
+    /// <summary>
+    /// Builder bookkeeping: which catalog entry produced this step. Never executed, never
+    /// validated beyond its shape, never rendered. See <see cref="ActionOrigin"/>.
+    /// </summary>
+    [JsonPropertyName("origin")] public ActionOrigin? Origin { get; init; }
 }
 
 /// <summary>An action that can carry a timeout, an error policy, and a postcondition.</summary>

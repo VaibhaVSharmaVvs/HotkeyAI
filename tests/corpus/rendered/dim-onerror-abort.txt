@@ -1,6 +1,6 @@
 On error: abort
 
-Trigger    Ctrl + Alt + Shift + U
+Hotkey     Ctrl + Alt + Shift + U
 
 Steps
   1. [s1] Focus the window with process "nothing-here"

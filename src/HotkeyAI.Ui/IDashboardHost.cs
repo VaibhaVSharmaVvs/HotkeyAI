@@ -106,6 +106,201 @@ public sealed record TestRunResult(
 /// <param name="Message">What to tell the user, whether or not it can be bound.</param>
 public sealed record HotkeyAvailability(bool CanBind, string Message);
 
+// ------------------------------------------------------------------------------------------
+// The automation builder: hotkey + an ordered list of steps (docs/direction-user-first.md §3–5).
+// These records describe the form and carry what the user typed; they deliberately expose no DSL
+// beyond the key names a hotkey is made of. Advanced steps carry their raw JSON as an opaque
+// string, because showing and editing it as JSON is the whole of what the form does with them.
+// ------------------------------------------------------------------------------------------
+
+/// <summary>How the builder should ask for a field's value.</summary>
+public enum BuilderFieldKind
+{
+    /// <summary>An app from <see cref="IDashboardHost.BuilderApps"/>; the value is its <c>Name</c>.</summary>
+    App,
+
+    /// <summary>A full folder path. Start the dialog in an allowed root.</summary>
+    Folder,
+
+    /// <summary>A full file path. Start the dialog in an allowed root.</summary>
+    File,
+
+    /// <summary>A full path to a file or a folder.</summary>
+    Path,
+
+    /// <summary>A web address starting with <c>https://</c> or <c>http://</c>.</summary>
+    Url,
+
+    /// <summary>Free text, taken verbatim (not trimmed).</summary>
+    Text,
+
+    /// <summary>Seconds as a decimal number with a dot, such as <c>1.5</c>.</summary>
+    Seconds,
+
+    /// <summary>One of <see cref="BuilderField.Choices"/>; the value is the choice's <c>Value</c>.</summary>
+    Choice,
+
+    /// <summary><c>true</c> or <c>false</c>, shown as a toggle.</summary>
+    Bool,
+}
+
+/// <summary>One option of a choice field.</summary>
+/// <param name="Value">What to put in <see cref="BuilderStep.Values"/>.</param>
+/// <param name="Label">What to show.</param>
+public sealed record BuilderChoice(string Value, string Label);
+
+/// <summary>One field of an action's form.</summary>
+/// <param name="Name">Key into <see cref="BuilderStep.Values"/>, and into <see cref="DraftProblem.Field"/>.</param>
+/// <param name="Label">Shown next to the field.</param>
+/// <param name="Kind">Which picker to show.</param>
+/// <param name="Required">Whether it may be left empty.</param>
+/// <param name="DefaultValue">Pre-fill with this, as text. Null for none.</param>
+/// <param name="Choices">The options of a <see cref="BuilderFieldKind.Choice"/> field; empty otherwise.</param>
+/// <param name="Help">One line of help under the field, or null.</param>
+/// <param name="NeedsTargetableApp">
+/// For an App field: offer only apps with <see cref="BuilderApp.CanTarget"/>, because this action
+/// acts on the app's window or process rather than launching it.
+/// </param>
+public sealed record BuilderField(
+    string Name,
+    string Label,
+    BuilderFieldKind Kind,
+    bool Required,
+    string? DefaultValue,
+    IReadOnlyList<BuilderChoice> Choices,
+    string? Help,
+    bool NeedsTargetableApp);
+
+/// <summary>One action the user can pick for a step.</summary>
+/// <param name="Id">Stable id; what <see cref="BuilderStep.ActionId"/> holds.</param>
+/// <param name="Title">What the picker shows, such as "Open an app".</param>
+/// <param name="Description">One line under the title.</param>
+/// <param name="Fields">The form, in display order. Empty for actions that need no target.</param>
+public sealed record BuilderAction(
+    string Id, string Title, string Description, IReadOnlyList<BuilderField> Fields);
+
+/// <summary>A heading in the action picker and the actions under it, in display order.</summary>
+public sealed record BuilderActionGroup(string Name, IReadOnlyList<BuilderAction> Actions);
+
+/// <summary>An app the App picker can offer.</summary>
+/// <param name="Name">What to put in the field's value, such as <c>spotify</c>.</param>
+/// <param name="DisplayName">What to show, such as "Spotify".</param>
+/// <param name="IsInstalled">Whether it was found on this machine. Show the rest dimmed, not hidden.</param>
+/// <param name="CanTarget">
+/// Whether actions that switch to, close, maximize or wait for the app can use it. False where the
+/// app's process cannot be named reliably (File Explorer, PowerShell, Teams, Outlook).
+/// </param>
+public sealed record BuilderApp(string Name, string DisplayName, bool IsInstalled, bool CanTarget);
+
+/// <summary>One step of the form.</summary>
+/// <param name="ActionId">
+/// A <see cref="BuilderAction.Id"/>, or null for an Advanced step, or for a new step whose action
+/// has not been picked yet (which is reported as an error until it is).
+/// </param>
+/// <param name="Values">Field name to the text entered. Missing fields take their default.</param>
+/// <param name="KeepGoingOnError">"If this step fails: Keep going". False is Stop, the default.</param>
+/// <param name="AdvancedJson">
+/// For an Advanced step: its actions as a JSON array, shown read-only and editable as JSON. Pass
+/// it back unchanged to keep the step as it was. Null for a form step.
+/// </param>
+public sealed record BuilderStep(
+    string? ActionId,
+    IReadOnlyDictionary<string, string> Values,
+    bool KeepGoingOnError = false,
+    string? AdvancedJson = null)
+{
+    /// <summary>True for a step the form will not edit field by field.</summary>
+    public bool IsAdvanced => AdvancedJson is not null;
+}
+
+/// <summary>An automation as the builder form holds it.</summary>
+/// <param name="Name">Required.</param>
+/// <param name="Description">Optional.</param>
+/// <param name="Hotkey">As captured by the hotkey field. Empty until one is pressed.</param>
+/// <param name="Steps">Top to bottom, which is the order they run.</param>
+/// <param name="AdvancedVariables">
+/// Opaque: variables an opened automation's Advanced steps use. Pass back what
+/// <see cref="IDashboardHost.LoadDraft"/> returned, or null for a new automation.
+/// </param>
+public sealed record BuilderDraft(
+    string Name,
+    string? Description,
+    IReadOnlyList<KeyName> Hotkey,
+    IReadOnlyList<BuilderStep> Steps,
+    string? AdvancedVariables = null);
+
+/// <summary>A problem with the draft, placed where the form can show it.</summary>
+/// <param name="StepIndex">Zero-based step, or null for the automation as a whole.</param>
+/// <param name="Field">
+/// With a step: the <see cref="BuilderField.Name"/> to show it under, or null for the whole step.
+/// Without one: <c>name</c>, <c>description</c> or <c>hotkey</c>, or null for a banner.
+/// </param>
+/// <param name="Message">What is wrong, phrased for the user.</param>
+public sealed record DraftProblem(int? StepIndex, string? Field, string Message);
+
+/// <summary>How much of a step the engine can confirm worked — the step's badge.</summary>
+public enum StepCheck
+{
+    /// <summary>Everything in it is checked: show ✓.</summary>
+    Verified,
+
+    /// <summary>Part of it is checked.</summary>
+    PartlyVerified,
+
+    /// <summary>It will run, but nothing confirms it had any effect: show "unverified".</summary>
+    Unverified,
+
+    /// <summary>Nothing to check, such as a wait. Show no badge.</summary>
+    NothingToCheck,
+
+    /// <summary>It has errors and compiled to nothing.</summary>
+    Incomplete,
+}
+
+/// <summary>What one step compiles to, for its badge and, for Advanced steps, its read-only text.</summary>
+/// <param name="StepIndex">Zero-based.</param>
+/// <param name="Summary">Its actions in one line, the way the preview describes them.</param>
+/// <param name="Check">Its badge.</param>
+public sealed record StepPreview(int StepIndex, string Summary, StepCheck Check);
+
+/// <summary>The live preview of a draft.</summary>
+/// <param name="Rendered">
+/// The same text approval and <c>cli explain</c> show, for whatever compiled so far; null if
+/// nothing could be built.
+/// </param>
+/// <param name="Problems">Everything that stops it saving.</param>
+/// <param name="Steps">One per draft step, in order.</param>
+/// <param name="CanSave">True when there are no problems.</param>
+public sealed record DraftPreview(
+    string? Rendered,
+    IReadOnlyList<DraftProblem> Problems,
+    IReadOnlyList<StepPreview> Steps,
+    bool CanSave);
+
+/// <summary>The outcome of saving a draft.</summary>
+/// <param name="FileName">The automation's file name when it saved; null when it did not.</param>
+/// <param name="Problems">Why it did not save. Empty on success.</param>
+public sealed record DraftSaveResult(string? FileName, IReadOnlyList<DraftProblem> Problems)
+{
+    public bool Saved => FileName is not null && Problems.Count == 0;
+}
+
+/// <summary>An existing automation, opened in the builder.</summary>
+/// <param name="Draft">The form's contents. Null when the file could not be opened.</param>
+/// <param name="Problem">Why it could not be opened, or null.</param>
+/// <param name="AdvancedSteps">
+/// How many steps opened as Advanced — raw actions the form shows read-only rather than guessing
+/// at. Worth a line in the UI when non-zero.
+/// </param>
+public sealed record DraftLoadResult(BuilderDraft? Draft, string? Problem, int AdvancedSteps);
+
+/// <summary>The "Maximum steps per automation" setting.</summary>
+/// <param name="Value">The current setting.</param>
+/// <param name="Min">Lowest allowed.</param>
+/// <param name="Max">Highest allowed.</param>
+/// <param name="Default">The value it starts at.</param>
+public sealed record StepLimit(int Value, int Min, int Max, int Default);
+
 /// <summary>
 /// What the dashboard needs from the agent.
 /// </summary>
@@ -275,4 +470,54 @@ public interface IDashboardHost
     /// </para>
     /// </remarks>
     IDisposable SuspendHotkeys();
+
+    // ----------------------------------------------------------------------------- builder
+
+    /// <summary>The actions a step can be, grouped and ordered for the picker.</summary>
+    IReadOnlyList<BuilderActionGroup> BuilderActions();
+
+    /// <summary>The apps the App picker can offer, with whether each is installed here.</summary>
+    IReadOnlyList<BuilderApp> BuilderApps();
+
+    /// <summary>
+    /// The folders automations may use. Start folder and file dialogs in one of these; a path
+    /// outside them is refused.
+    /// </summary>
+    IReadOnlyList<string> AllowedRoots();
+
+    /// <summary>
+    /// Compile and validate a draft without saving it, for the live preview and inline errors.
+    /// </summary>
+    /// <param name="draft">The form's contents.</param>
+    /// <param name="replacingFileName">
+    /// The automation being edited, or null for a new one. Used so an existing automation already
+    /// over the step limit stays editable.
+    /// </param>
+    /// <remarks>Does not probe the hotkey; call <see cref="CheckHotkey"/> for that.</remarks>
+    DraftPreview PreviewDraft(BuilderDraft draft, string? replacingFileName);
+
+    /// <summary>
+    /// Save a draft, as a new automation or replacing the one being edited.
+    /// </summary>
+    /// <param name="draft">The form's contents.</param>
+    /// <param name="replacingFileName">The automation being edited, or null to create one.</param>
+    /// <remarks>
+    /// Saving from the builder approves the automation: the user built and read it here, so it is
+    /// live as soon as it saves (direction doc §5). Every other way in still needs approving.
+    /// Also refuses a hotkey another automation already uses.
+    /// </remarks>
+    DraftSaveResult SaveDraft(BuilderDraft draft, string? replacingFileName);
+
+    /// <summary>Open an existing automation in the builder.</summary>
+    DraftLoadResult LoadDraft(string fileName);
+
+    /// <summary>The "Maximum steps per automation" setting and its bounds.</summary>
+    StepLimit GetStepLimit();
+
+    /// <summary>
+    /// Change the "Maximum steps per automation" setting.
+    /// </summary>
+    /// <returns>Null on success, or why it was refused (out of bounds, or not writable).</returns>
+    /// <remarks>Never affects whether an existing automation runs.</remarks>
+    string? SetMaxSteps(int value);
 }

@@ -1,6 +1,6 @@
 Predicate: window exists
 
-Trigger    Ctrl + Alt + X
+Hotkey     Ctrl + Alt + X
 
 Steps
   1. [s1] If the window with process "chrome" does exist

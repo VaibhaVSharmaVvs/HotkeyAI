@@ -1,6 +1,6 @@
 Expect: clipboard contains
 
-Trigger    Ctrl + Alt + S
+Hotkey     Ctrl + Alt + S
 
 Steps
   1. [s1] Copy "hello corpus" to the clipboard

@@ -1,6 +1,6 @@
 Capture Note
 
-Trigger    Ctrl + Alt + D
+Hotkey     Ctrl + Alt + D
 Variables  captured: text
 
 Steps

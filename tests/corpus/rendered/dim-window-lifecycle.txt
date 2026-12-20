@@ -1,6 +1,6 @@
 Windows: the whole lifecycle
 
-Trigger    Ctrl + Shift + F3
+Hotkey     Ctrl + Shift + F3
 
 Steps
   1. [s1] Minimize the window with process "a"

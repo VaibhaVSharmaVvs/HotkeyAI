@@ -1,6 +1,6 @@
 Pick a Repo
 
-Trigger    Ctrl + Alt + G
+Hotkey     Ctrl + Alt + G
 Variables  repos: pathList, chosen: path
 
 Steps

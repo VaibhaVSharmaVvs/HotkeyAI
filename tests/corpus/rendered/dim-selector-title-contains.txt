@@ -1,6 +1,6 @@
 Selector: title contains
 
-Trigger    Ctrl + Alt + Shift + I
+Hotkey     Ctrl + Alt + Shift + I
 
 Steps
   1. [s1] Focus the window with process "chrome" and title containing "Inbox"

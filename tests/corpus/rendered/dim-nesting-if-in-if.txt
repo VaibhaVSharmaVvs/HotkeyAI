@@ -1,6 +1,6 @@
 Nesting: if inside if
 
-Trigger    Ctrl + Alt + Shift + D
+Hotkey     Ctrl + Alt + Shift + D
 
 Steps
   1. [s1] If process "Code" is running

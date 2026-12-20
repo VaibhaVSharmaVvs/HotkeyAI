@@ -1,6 +1,6 @@
 Move: monitor choices
 
-Trigger    Ctrl + Alt + Shift + O
+Hotkey     Ctrl + Alt + Shift + O
 
 Steps
   1. [s1] Move the window with process "a" to left half on the primary monitor

@@ -1,6 +1,6 @@
 Predicate: path exists
 
-Trigger    Ctrl + Alt + Y
+Hotkey     Ctrl + Alt + Y
 
 Steps
   1. [s1] If C:\Corpus\notes does exist

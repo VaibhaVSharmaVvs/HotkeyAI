@@ -1,6 +1,6 @@
 Expect: foreground process
 
-Trigger    Ctrl + Alt + U
+Hotkey     Ctrl + Alt + U
 
 Steps
   1. [s1] Focus the window with process "Notepad"

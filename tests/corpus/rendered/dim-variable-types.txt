@@ -1,6 +1,6 @@
 Variables: every declared type
 
-Trigger    Ctrl + Alt + Shift + Y
+Hotkey     Ctrl + Alt + Shift + Y
 Variables  asText: text, asPathList: pathList, asPath: path, asBoolean: boolean
 
 Steps
