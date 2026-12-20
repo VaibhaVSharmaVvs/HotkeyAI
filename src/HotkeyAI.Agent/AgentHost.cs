@@ -218,7 +218,16 @@ public static class AgentHost
         }
 
         var dashboard = new DashboardHost(
-            store, policy, Rebind, host.Probe, Suspend, lastRuns, versions, runner);
+            store,
+            policy,
+            Rebind,
+            host.Probe,
+            Suspend,
+            lastRuns,
+            versions,
+            runner,
+            desktop.Resolver,
+            new JsonSettingsStorage(AgentPaths.Settings, AgentLog.Line));
 
         using var tray = await TrayIcon.ShowAsync(
             Tooltip(loaded.Count, live),
