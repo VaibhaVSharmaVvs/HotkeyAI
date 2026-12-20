@@ -54,6 +54,16 @@ internal static class Fluent
     internal const string Info = "";           // Info
     internal const string Error = "";          // ErrorBadge
 
+    // Added for the builder, written as escapes as the comment above asks. Code points are the
+    // Segoe MDL2 Assets names on the right; confirm them on screen when they first render.
+    internal const string Setting = "\uE713";       // Setting
+    internal const string Edit = "\uE70F";          // Edit
+    internal const string Up = "\uE74A";            // Up
+    internal const string Down = "\uE74B";          // Down
+    internal const string Gripper = "\uE784";       // GripperBarVertical
+    internal const string Code = "\uE943";          // Code
+    internal const string Remove = "\uE738";        // Remove (minus)
+
     /// <summary>A decorative glyph. Never the only thing saying what something does.</summary>
     internal static TextBlock Glyph(string code, double size = 14, Brush? ink = null) => new()
     {
@@ -977,14 +987,21 @@ internal static class Fluent
     }
 
     /// <summary>Give a text box the same rounded, dark chrome as the search field.</summary>
-    internal static TextBox Input(TextBox box)
+    /// <param name="box">The box to dress.</param>
+    /// <param name="border">
+    /// The resting border. Defaults to <see cref="Palette.Edge"/>; the builder passes
+    /// <see cref="Palette.Faint"/> with a <see cref="Palette.Surface"/> fill, because Edge on a
+    /// raised card is 1.4:1 and an input boundary needs 3:1 to be findable.
+    /// </param>
+    /// <param name="fill">The fill. Defaults to <see cref="Palette.Raised"/>.</param>
+    internal static TextBox Input(TextBox box, Brush? border = null, Brush? fill = null)
     {
         ArgumentNullException.ThrowIfNull(box);
 
-        box.Background = Palette.Raised;
+        box.Background = fill ?? Palette.Raised;
         box.Foreground = Palette.Text;
         box.CaretBrush = Palette.Accent;
-        box.BorderBrush = Palette.Edge;
+        box.BorderBrush = border ?? Palette.Edge;
         box.BorderThickness = new Thickness(1);
         box.Padding = new Thickness(10, 8, 10, 8);
         box.FontSize = 13;
@@ -1019,6 +1036,163 @@ internal static class Fluent
 
     private static System.Windows.Data.Binding Templated(string property) =>
         new(property) { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent };
+
+    /// <summary>
+    /// Text with the characters a fuzzy query matched drawn in bold accent.
+    /// </summary>
+    /// <remarks>
+    /// Shared by the picker overlay and the builder's dropdowns so a match looks the same
+    /// everywhere. Positions come from <c>FuzzyMatcher</c>; this only paints them.
+    /// </remarks>
+    internal static TextBlock Highlighted(
+        string text, IReadOnlyList<int> positions, Brush foreground, double fontSize)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(positions);
+
+        var block = new TextBlock
+        {
+            Foreground = foreground,
+            FontSize = fontSize,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+
+        var marked = new HashSet<int>(positions);
+        var run = new System.Text.StringBuilder();
+        var runIsMatch = false;
+
+        void Flush()
+        {
+            if (run.Length == 0)
+            {
+                return;
+            }
+
+            block.Inlines.Add(runIsMatch
+                ? new System.Windows.Documents.Run(run.ToString())
+                {
+                    Foreground = Palette.Accent,
+                    FontWeight = FontWeights.Bold,
+                }
+                : new System.Windows.Documents.Run(run.ToString()));
+
+            run.Clear();
+        }
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            var isMatch = marked.Contains(i);
+
+            if (isMatch != runIsMatch)
+            {
+                Flush();
+                runIsMatch = isMatch;
+            }
+
+            run.Append(text[i]);
+        }
+
+        Flush();
+        return block;
+    }
+
+    /// <summary>
+    /// A quiet text-only button in the accent colour, underlined under the pointer or focus.
+    /// </summary>
+    /// <remarks>
+    /// Padded to at least 24 pixels high so it is a real target, not a line of text you have to
+    /// hit exactly.
+    /// </remarks>
+    internal static Button LinkButton(string text, Action onClick, double fontSize = 12.5)
+    {
+        ArgumentNullException.ThrowIfNull(onClick);
+
+        var label = new TextBlock
+        {
+            Text = text,
+            Foreground = Palette.Accent,
+            FontSize = fontSize,
+            TextWrapping = TextWrapping.Wrap,
+        };
+
+        var border = new FrameworkElementFactory(typeof(Border), "bg");
+        border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        border.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+        border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+        border.SetBinding(Border.PaddingProperty, Templated(nameof(Control.Padding)));
+        border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+
+        var template = new ControlTemplate(typeof(ButtonBase)) { VisualTree = border };
+        var focused = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+        focused.Setters.Add(new Setter(Border.BorderBrushProperty, Palette.Accent, "bg"));
+        template.Triggers.Add(focused);
+
+        var off = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+        off.Setters.Add(new Setter(UIElement.OpacityProperty, 0.4, "bg"));
+        template.Triggers.Add(off);
+
+        var button = new Button
+        {
+            Content = label,
+            Padding = new Thickness(4, 6, 4, 6),
+            Cursor = Cursors.Hand,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Template = template,
+        };
+
+        System.Windows.Automation.AutomationProperties.SetName(button, text);
+
+        void Underline() => label.TextDecorations =
+            button.IsMouseOver || button.IsKeyboardFocused ? TextDecorations.Underline : null;
+
+        button.MouseEnter += (_, _) => Underline();
+        button.MouseLeave += (_, _) => Underline();
+        button.GotKeyboardFocus += (_, _) => Underline();
+        button.LostKeyboardFocus += (_, _) => Underline();
+        button.Click += (_, _) => onClick();
+        return button;
+    }
+
+    /// <summary>
+    /// A message strip: an error banner with a danger border, or an info one with a quiet border.
+    /// </summary>
+    internal static Border Banner(bool error, out StackPanel lines)
+    {
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var glyph = Glyph(error ? Error : Info, 14, error ? Palette.Danger : Palette.Accent);
+        glyph.VerticalAlignment = VerticalAlignment.Top;
+        glyph.Margin = new Thickness(0, 1, 10, 0);
+        Grid.SetColumn(glyph, 0);
+        row.Children.Add(glyph);
+
+        lines = new StackPanel();
+        Grid.SetColumn(lines, 1);
+        row.Children.Add(lines);
+
+        return new Border
+        {
+            Background = Palette.Raised,
+            BorderBrush = error ? Palette.Danger : Palette.Muted,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 10, 12, 10),
+            Child = row,
+        };
+    }
+
+    /// <summary>One line of a banner.</summary>
+    internal static TextBlock BannerLine(string text) => new()
+    {
+        Text = text,
+        Foreground = Palette.Text,
+        FontSize = 12.5,
+        TextWrapping = TextWrapping.Wrap,
+        Margin = new Thickness(0, 0, 0, 2),
+    };
 
     /// <summary>
     /// A block of plan or transcript text, in a card, scrolling on its own.
