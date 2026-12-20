@@ -12,7 +12,7 @@ and leaves its *architecture and safety controls* standing. Naming and the logo 
 V1 is an **AI-first** product: the only way to create an automation is to have an LLM (today, a
 person running Claude Code) write a JSON plan, which the app then validates and runs. The new
 direction makes it **user-first**: a person builds an automation themselves in a form —
-*trigger → action → target* — the way they would build a rule in a workflow tool, and the AI
+*hotkey → steps (action + target)* — the way they would build a rule in a workflow tool, and the AI
 becomes an **optional assistant** that fills in that same form from a sentence. The user always
 sees, edits and approves the result before it can run.
 
@@ -43,7 +43,7 @@ dependable carries over untouched, and the plan deliberately reuses it:
 That is the strongest argument for this direction: almost all of the hard, risky V1 work is
 reusable, and what is new is mostly UI plus one well-bounded Core component (§4).
 
-## 3. The model: Trigger → Action → Target
+## 3. The model: Hotkey → Action → Target
 
 Each automation is a short sequence the user reads left to right:
 
@@ -55,7 +55,7 @@ Each automation is a short sequence the user reads left to right:
 
 | Concept | What the user picks | Maps to |
 |---|---|---|
-| **Trigger** | A key combination, captured by pressing it | `trigger` (`type: hotkey`, `keys`) — already exists, with the live availability check from the hotkey-capture work |
+| **Hotkey** | A key combination, captured by pressing it | `trigger` (`type: hotkey`, `keys`) — already exists, with the live availability check from the hotkey-capture work |
 | **Action** | One entry from a curated, searchable catalog | A **catalog action** (§4), which compiles to one or more DSL primitives |
 | **Target** | Whatever that action acts on: an app, a folder, a file, a website, an image, a window, or nothing | The catalog action's parameters, filled by a picker suited to the type |
 
@@ -64,9 +64,58 @@ Each automation is a short sequence the user reads left to right:
 and "respondent" reads as a person answering a survey. The UI label can be contextual
 ("Which app?", "Which folder?") so the generic word rarely appears at all.
 
-An automation may have **several steps** (action + target pairs), run top to bottom. The first
-release of the form supports a flat list; branching and loops stay in the DSL (see §6,
-"Advanced steps").
+**On the word "Trigger":** the UI says **Hotkey** everywhere a person reads it ("Hotkey",
+"Change hotkey", "This hotkey is taken"). It is concrete, and it stays meaningful even if the
+product name stops containing it. The DSL field keeps its name, `trigger`: it is part of the
+contract every saved plan and the V2 structured-output schema depend on, and it is a
+discriminated object so that non-hotkey triggers stay possible later. Renaming a JSON field to
+change a UI label would break every plan on disk for no user-visible gain.
+
+An automation has **one or more steps** (action + target pairs), run top to bottom — see §3.1.
+
+### 3.1 Multi-step workflows
+
+Multi-step is the normal case, not an extension: "open Spotify → press play" is two steps. The
+engine has run multi-step plans since V1 (a plan is an ordered `actions` list); what the builder
+adds is a way for a person to compose them without writing JSON. The rough parity target is what
+people do with AutoHotkey hotkeys — a short sequence of app, window, media, text and file
+actions — without its scripting.
+
+```
+ HOTKEY  Ctrl + Shift + P
+ STEP 1  Open an app              →  Spotify          wait until it's ready ✓
+ STEP 2  Wait                     →  1.5 seconds
+ STEP 3  Play / Pause             →  (no target)
+                                                     [+ Add step]
+```
+
+How a sequence behaves, and what the form exposes:
+
+| Concern | Behaviour | In the form |
+|---|---|---|
+| **Order** | Steps run strictly top to bottom, one at a time. No parallel steps. | Drag handle and move up/down on each step |
+| **Waiting for the previous step** | Catalog actions that start something wait for it to be ready before the next step runs: *Open an app* compiles to `launch_process` with a `process_running` check, plus `wait_for_window` when "wait until it's ready" is on (default). Apps that show a window before they accept input — Spotify and media keys is the known case — need an explicit *Wait* step. | "Wait until it's ready" toggle on actions that launch; a *Wait* catalog action (seconds) |
+| **When a step fails** | Default **Stop**: the run ends and the failure names the step. *Keep going* maps to `onError: continue`. | "If this step fails: Stop / Keep going" per step, collapsed under *More* |
+| **Passing data between steps** | Kept *inside* one catalog action in this phase: *Pick a project and open it* is one step to the user and three primitives (`list_directories` → `show_picker` → `launch_process`) underneath, with its variables generated. Exposing variables across user steps ("use the folder from step 2") is deferred: it is where a form turns into a programming language. | Not exposed; such plans show as Advanced steps |
+| **Branching and loops** | Stay in the DSL (`if`, `foreach`). Imported or AI-written plans that use them open with those steps as **Advanced steps** (§4, point 3). | Read-only preview + "Edit as JSON" |
+| **Verification** | Each step shows whether the engine can confirm it worked, from the compiled plan's `expect`. | ✓ or "unverified" badge per step, matching the preview |
+| **Test run** | Test-run mode highlights the step currently running and stops at the failing one. | Existing test-run view, step-indexed |
+
+**How many steps.** Users add, remove and reorder steps freely. A setting, **Maximum steps per
+automation**, caps the builder: **default 10**, allowed **1 to 50**. Two different limits are in
+play and must not be confused:
+
+- the *setting* counts **user steps** in the form, and exists so a typo-sized mistake does not
+  produce a 200-row form and so a user can keep automations small on purpose;
+- the engine's existing caps — **200 compiled actions and 120 seconds per run**
+  (`PLAN.md` safety control 1) — count **primitives** and are not configurable. One user step can
+  compile to several primitives, so the compiler checks the compiled total too, and refuses with a
+  message naming the step that pushed it over.
+
+The setting is a builder preference, stored with the agent's settings; it never changes whether
+an existing automation runs. Lowering it below an existing automation's step count leaves that
+automation working and editable, but the form will not add steps to it until it is under the
+limit.
 
 ## 4. The key design decision: an action catalog between the user and the DSL
 
@@ -145,7 +194,7 @@ Lives in the existing dashboard (`HotkeyAI.Ui`), replacing "paste a plan" as the
 ┌ New automation ─────────────────────────────────────────────┬─ Preview ────────────────┐
 │ Name   [ Music                                    ]          │ When Ctrl+Shift+M:       │
 │                                                              │  1. Open Spotify    ✓    │
-│ WHEN   [ Ctrl + Shift + M ]  ● available                     │  2. Play / Pause  (unver.)│
+│ HOTKEY [ Ctrl + Shift + M ]  ● available                     │  2. Play / Pause  (unver.)│
 │                                                              │                          │
 │ DO   1 [ Open an app      ▾]  →  [ Spotify           ▾]   ✕  │ Nothing runs until you   │
 │      2 [ Play / Pause     ▾]  →  (no target needed)        ✕  │ save.                    │
@@ -156,7 +205,7 @@ Lives in the existing dashboard (`HotkeyAI.Ui`), replacing "paste a plan" as the
 └──────────────────────────────────────────────────────────────┴──────────────────────────┘
 ```
 
-- **Trigger:** the existing `ChordField` + availability check. Conflicts with another automation
+- **Hotkey:** the existing `ChordField` + availability check. Conflicts with another automation
   or a system shortcut are shown inline before save, not discovered on keypress.
 - **Action:** a searchable, grouped picker ranked by the existing `FuzzyMatcher`.
 - **Target:** a picker matched to the action — installed apps (the `apps` resolver), a folder or
@@ -233,7 +282,10 @@ hand-edited plan decompiles to Advanced steps, never to a wrong form. All on Lin
 
 ### 🎯 Goal C — The builder (≈2 weeks)
 Outcome: a new user creates a working two-step automation without docs or AI.
-- C1. Builder view in the dashboard: trigger, steps, targets, live preview.
+- C1. Builder view in the dashboard: hotkey, steps (add, remove, reorder), targets, live preview.
+  The automation list stays the start screen; each row gains *Edit*.
+- C1a. Maximum-steps setting (default 10, 1–50) and the compiled-size check against the engine's
+  200-action cap (§3.1).
 - C2. Target pickers (apps, folder/file within allowed roots, URL, image).
 - C3. JSON-Pointer → form-field error mapping.
 - C4. Save-is-approval for in-app edits; TOFU unchanged for everything else (tests for both).
