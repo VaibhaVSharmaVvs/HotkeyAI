@@ -9,6 +9,9 @@ Windows only. Personal project. See **[PLAN.md](PLAN.md)** for the design and ph
 **[Concept.txt](Concept.txt)** for the original product concept, and **[CLAUDE.md](CLAUDE.md)**
 if you're authoring automations.
 
+**Next:** a user-first, AI-assisted direction and a new name are proposed in
+**[docs/direction-user-first.md](docs/direction-user-first.md)** and **[docs/brand.md](docs/brand.md)**.
+
 ## Status
 
 **V1 is a working MVP** — tagged [`v1.0.0`](../../releases/tag/v1.0.0). A hotkey fires a
