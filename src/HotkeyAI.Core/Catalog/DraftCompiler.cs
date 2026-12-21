@@ -107,6 +107,28 @@ public sealed record DraftCompilation(
 /// </remarks>
 public static class DraftCompiler
 {
+    /// <summary>
+    /// The step in plain words for the builder's preview; the renderer's exact wording for an
+    /// Advanced step, or for any entry <see cref="CatalogSummaries"/> does not describe.
+    /// </summary>
+    private static string SummaryOf(DraftStep step, IReadOnlyList<HotkeyAction> actions)
+    {
+        if (step is CatalogStep catalog && ActionCatalog.Find(catalog.CatalogId) is { } entry)
+        {
+            string Value(string field) =>
+                catalog.Values.TryGetValue(field, out var given) && given.Length > 0
+                    ? given
+                    : entry.Fields.FirstOrDefault(f => f.Name == field)?.Default ?? "";
+
+            if (CatalogSummaries.Describe(entry.Id, Value) is { } plain)
+            {
+                return plain;
+            }
+        }
+
+        return string.Join("; ", actions.Select(PlanRenderer.DescribeAction));
+    }
+
     /// <summary>Compile a draft and validate the result.</summary>
     public static DraftCompilation Compile(Draft draft, CompileOptions? options = null)
     {
@@ -252,7 +274,7 @@ public static class DraftCompiler
                 primitives.Count,
                 verified,
                 verifiable.Count,
-                string.Join("; ", stepActions.Select(PlanRenderer.DescribeAction)),
+                SummaryOf(steps[index], stepActions),
                 verifiable.Count == 0 ? StepVerification.NothingToVerify
                 : verified == verifiable.Count ? StepVerification.Verified
                 : verified == 0 ? StepVerification.Unverified

@@ -552,8 +552,8 @@ public sealed class DashboardWindow : Window
 
         if (entry.IsEnabled && !entry.IsLive)
         {
-            return (Fluent.Status(Fluent.StatusWarn, $"Can't run: {entry.State}", Palette.Warning),
-                $"On, but can't run: {entry.State}");
+            return (Fluent.Status(Fluent.StatusWarn, entry.State, Palette.Warning),
+                $"On, but not running: {entry.State}");
         }
 
         var said = entry.LastRun is { Length: > 0 } run

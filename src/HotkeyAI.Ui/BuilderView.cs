@@ -883,8 +883,13 @@ internal sealed class BuilderView : Grid
         }
 
         paneChecked.Visibility = checkable > 0 ? Visibility.Visible : Visibility.Collapsed;
-        paneChecked.Text = $"{checkedCount} of {checkable} steps that can be checked "
-            + $"{(checkedCount == 1 ? "is" : "are")} checked.";
+        paneChecked.Text = checkedCount == checkable
+            ? (checkable == 1
+                ? "The app checks that this step worked."
+                : "The app checks that each of these steps worked.")
+            : checkedCount == 0
+                ? "The app can't check whether these steps worked. Use Test run to see for yourself."
+                : $"The app checks {checkedCount} of these {checkable} steps. Use Test run to see the rest work.";
 
         paneDetail.Visibility = preview.Rendered is null ? Visibility.Collapsed : Visibility.Visible;
         paneDetailText.Text = preview.Rendered ?? "";

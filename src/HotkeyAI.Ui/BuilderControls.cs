@@ -349,7 +349,7 @@ internal sealed class StepBadge : Border
     }
 }
 
-/// <summary>Whether the engine can confirm a step worked: "✓ Verified", "Unverified", or nothing.</summary>
+/// <summary>Whether the engine can confirm a step worked: "✓ Checked", "Can't be checked", or nothing.</summary>
 internal sealed class VerifyBadge : StackPanel
 {
     private readonly TextBlock glyph;
@@ -373,13 +373,13 @@ internal sealed class VerifyBadge : StackPanel
     {
         (string? code, string? label, Brush ink, string? tip) = check switch
         {
-            StepCheck.Verified => (Fluent.Tick, "Verified", Palette.Good,
-                "The app checks this step worked."),
-            StepCheck.PartlyVerified => (Fluent.Tick, "Partly verified", Palette.Good,
-                "The app checks part of this step. The rest runs unverified."),
-            StepCheck.Unverified => (Fluent.Info, "Unverified", Palette.Muted,
-                "The app can't confirm this step did anything. It will run, and the result is "
-                + "marked unverified. Use Test run to check it yourself."),
+            StepCheck.Verified => (Fluent.Tick, "Checked", Palette.Good,
+                "After this step runs, the app checks that it worked."),
+            StepCheck.PartlyVerified => (Fluent.Tick, "Partly checked", Palette.Good,
+                "The app checks part of this step after it runs, but not all of it."),
+            StepCheck.Unverified => (Fluent.Info, "Can't be checked", Palette.Muted,
+                "The app runs this step but can't tell whether it worked — there is nothing it "
+                + "can look at afterwards. Use Test run to see for yourself."),
             _ => ((string?)null, (string?)null, (Brush)Palette.Muted, (string?)null),
         };
 
