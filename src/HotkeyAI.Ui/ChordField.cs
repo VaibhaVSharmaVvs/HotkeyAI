@@ -35,7 +35,7 @@ internal sealed class ChordField : Border
     private readonly IDashboardHost host;
     private readonly string fileName;
     private readonly bool required;
-    private readonly TextBlock display;
+    private readonly KeyDisplay display = new();
     private readonly TextBlock verdict;
     private readonly Button trigger;
 
@@ -56,34 +56,19 @@ internal sealed class ChordField : Border
         this.fileName = fileName;
         this.required = required;
 
-        display = new TextBlock
-        {
-            Text = "None",
-            FontFamily = new FontFamily("Consolas"),
-            FontSize = 13,
-            Foreground = Palette.Muted,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-
-        var cap = new Border
-        {
-            Background = Palette.Selection,
-            BorderBrush = Palette.Edge,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(5),
-            Padding = new Thickness(10, 4, 10, 4),
-            Child = display,
-        };
+        display.ShowText("None", Palette.Muted);
 
         trigger = new Button
         {
             Content = "Set hotkey",
-            Foreground = Palette.Accent,
-            FontSize = 12.5,
-            Padding = new Thickness(12, 6, 12, 6),
+            Foreground = Palette.Text,
+            FontSize = Fluent.Type.Body,
+            Padding = new Thickness(12, 5, 12, 6),
+            MinHeight = 32,
             Cursor = Cursors.Hand,
             Focusable = true,
-            Template = Fluent.OutlineButtonTemplate(Palette.Accent),
+            Template = Fluent.StandardTemplate(),
+            FocusVisualStyle = Fluent.FocusRing(),
         };
 
         trigger.Click += (_, _) => Listen();
@@ -92,14 +77,14 @@ internal sealed class ChordField : Border
         {
             Text = IdleHelp,
             Foreground = Palette.Muted,
-            FontSize = 11.5,
+            FontSize = Fluent.Type.Caption,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 8, 0, 0),
         };
 
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(cap);
-        row.Children.Add(new Border { Width = 10 });
+        row.Children.Add(display);
+        row.Children.Add(new Border { Width = 12 });
         row.Children.Add(trigger);
 
         var stack = new StackPanel();
@@ -145,8 +130,7 @@ internal sealed class ChordField : Border
         Release();
         Chord = null;
         Availability = null;
-        display.Text = "None";
-        display.Foreground = Palette.Muted;
+        display.ShowText("None", Palette.Muted);
         verdict.Text = IdleHelp;
         verdict.Foreground = Palette.Muted;
         trigger.Content = "Set hotkey";
@@ -186,8 +170,7 @@ internal sealed class ChordField : Border
         suspension = host.SuspendHotkeys();
 
         trigger.Content = "Listening…";
-        display.Text = "Press now";
-        display.Foreground = Palette.Accent;
+        display.ShowText("Press now", Palette.AccentText);
         verdict.Text = "Hold Ctrl, Alt, Shift or Win and press a key. Esc stops listening.";
         verdict.Foreground = Palette.Muted;
 
@@ -210,15 +193,14 @@ internal sealed class ChordField : Border
 
         if (Chord is null)
         {
-            display.Text = "None";
-            display.Foreground = Palette.Muted;
+            display.ShowText("None", Palette.Muted);
             verdict.Text = IdleHelp;
             verdict.Foreground = Palette.Muted;
         }
         else if (Availability is { } known)
         {
             // Listening replaced the verdict with instructions; put the answer back.
-            display.Text = PlanRenderer.DescribeTrigger(new HotkeyAI.Core.Dsl.Trigger { Keys = Chord });
+            display.ShowKeys(PlanRenderer.DescribeTrigger(new HotkeyAI.Core.Dsl.Trigger { Keys = Chord }), Palette.Text);
             ShowVerdict(known);
         }
 
@@ -255,8 +237,7 @@ internal sealed class ChordField : Border
 
             // Modifiers only so far. Showing them keeps the field responsive while the user is
             // still reaching for the third key.
-            display.Text = Describe(Held());
-            display.Foreground = Palette.Accent;
+            display.ShowKeys(Describe(Held()), Palette.AccentText);
             return;
         }
 
@@ -269,7 +250,7 @@ internal sealed class ChordField : Border
 
     private void Show(IReadOnlyList<KeyName> chord)
     {
-        display.Text = PlanRenderer.DescribeTrigger(new HotkeyAI.Core.Dsl.Trigger { Keys = chord });
+        display.ShowKeys(PlanRenderer.DescribeTrigger(new HotkeyAI.Core.Dsl.Trigger { Keys = chord }), Palette.Text);
 
         // Checked here rather than on save. The file name being edited is passed, so its own
         // current hotkey reads as available; an empty name matches no automation.
@@ -295,7 +276,7 @@ internal sealed class ChordField : Border
     {
         verdict.Text = availability.Message;
         verdict.Foreground = availability.CanBind ? Palette.Good : Palette.Danger;
-        display.Foreground = availability.CanBind ? Palette.Text : Palette.Danger;
+        display.Ink = availability.CanBind ? Palette.Text : Palette.Danger;
     }
 
     /// <summary>Keep the button's accessible name saying what is set, not just "Change".</summary>
@@ -339,4 +320,52 @@ internal sealed class ChordField : Border
 
     private static string Describe(List<KeyName> chord) =>
         chord.Count == 0 ? "Press now" : PlanRenderer.DescribeTrigger(new HotkeyAI.Core.Dsl.Trigger { Keys = chord });
+
+    /// <summary>
+    /// What is set, drawn as key chips the way the list draws hotkeys — or a word when nothing is.
+    /// </summary>
+    private sealed class KeyDisplay : Border
+    {
+        private string text = "";
+        private bool keys;
+        private Brush ink = Palette.Muted;
+
+        internal KeyDisplay()
+        {
+            MinHeight = 32;
+            VerticalAlignment = VerticalAlignment.Center;
+        }
+
+        /// <summary>Recolour what is shown, e.g. red when the combination is taken.</summary>
+        internal Brush Ink
+        {
+            set
+            {
+                ink = value;
+                Render();
+            }
+        }
+
+        internal void ShowKeys(string chord, Brush colour)
+        {
+            (text, keys, ink) = (chord, true, colour);
+            Render();
+        }
+
+        internal void ShowText(string words, Brush colour)
+        {
+            (text, keys, ink) = (words, false, colour);
+            Render();
+        }
+
+        private void Render() => Child = keys
+            ? Fluent.KeyChips(text, ink, Fluent.Type.Body)
+            : new TextBlock
+            {
+                Text = text,
+                FontSize = Fluent.Type.Body,
+                Foreground = ink,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+    }
 }

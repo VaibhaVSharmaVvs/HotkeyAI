@@ -785,7 +785,9 @@ internal static class Fluent
             BorderBrush = InputStroke,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(11, 0, 11, 0),
+            // One extra pixel at rest, which the 2px focused bottom line takes back, so the text does
+            // not jump on focus. (Padding cannot go negative: WPF throws.)
+            Padding = new Thickness(11, 0, 11, 1),
             MinHeight = 32,
             Child = row,
         };
@@ -810,14 +812,14 @@ internal static class Fluent
         {
             shell.BorderBrush = InputFocusStroke;
             shell.BorderThickness = new Thickness(1, 1, 1, 2);
-            shell.Padding = new Thickness(11, 0, 11, -1);
+            shell.Padding = new Thickness(11, 0, 11, 0);
             shell.Background = Palette.FieldFocused;
         };
         box.LostKeyboardFocus += (_, _) =>
         {
             shell.BorderBrush = InputStroke;
             shell.BorderThickness = new Thickness(1);
-            shell.Padding = new Thickness(11, 0, 11, 0);
+            shell.Padding = new Thickness(11, 0, 11, 1);
             shell.Background = Palette.Field;
         };
 
@@ -1010,10 +1012,10 @@ internal static class Fluent
             "<ControlTemplate TargetType='ScrollBar'><Border Background='Transparent'>" +
             "<Track x:Name='PART_Track' IsDirectionReversed='True'><Track.Thumb><Thumb>" +
             "<Thumb.Template><ControlTemplate TargetType='Thumb'>" +
-            $"<Border x:Name='bar' Background='{idle}' CornerRadius='2' Margin='4,2,4,2'/>" +
+            $"<Border x:Name='bar' Background='{idle}' CornerRadius='1.5' Margin='5,2,5,2'/>" +
             "<ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'>" +
             $"<Setter TargetName='bar' Property='Background' Value='{hot}'/>" +
-            "<Setter TargetName='bar' Property='Margin' Value='3,2,3,2'/>" +
+            "<Setter TargetName='bar' Property='Margin' Value='3,2,3,2'/><Setter TargetName='bar' Property='CornerRadius' Value='3'/>" +
             "</Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template>" +
             "</Thumb></Track.Thumb></Track></Border></ControlTemplate>" +
             "</Setter.Value></Setter></Style>";

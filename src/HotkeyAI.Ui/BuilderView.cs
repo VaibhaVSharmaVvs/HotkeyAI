@@ -70,11 +70,11 @@ internal sealed class BuilderView : Grid
     private readonly ScrollViewer wideHolder;
     private readonly Expander narrowHolder;
     private readonly Border paneCard;
-    private readonly TextBlock paneKeycap = new() { FontFamily = new FontFamily("Consolas"), FontSize = 11.5, Foreground = Palette.Text };
+    private readonly Border paneKeys = new() { Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
     private readonly StackPanel paneLines = new() { Margin = new Thickness(0, 12, 0, 0) };
-    private readonly TextBlock paneChecked = new() { FontSize = 11.5, Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
+    private readonly TextBlock paneChecked = new() { FontSize = Fluent.Type.Caption, Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
     private readonly Expander paneDetail;
-    private readonly TextBlock paneDetailText = new() { FontFamily = new FontFamily("Consolas"), FontSize = 11.5, Foreground = Palette.Text, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock paneDetailText = new() { FontFamily = Fluent.MonoFont, FontSize = Fluent.Type.Caption, Foreground = Palette.Text, TextWrapping = TextWrapping.Wrap };
     private readonly Grid footer = new();
     private readonly TextBlock caption = new() { FontSize = 12, Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel footerButtons;
@@ -162,7 +162,7 @@ internal sealed class BuilderView : Grid
             lines.Children.Add(Fluent.BannerLine(advancedSteps >= draft.Steps.Count
                 ? "This automation was made outside the builder, so its steps are shown as written. "
                   + "You can still change the name and hotkey, reorder or remove steps, and add new ones."
-                : $"{advancedSteps} of its steps were written as a plan, so they're shown as written. "
+                : $"{advancedSteps} of its steps were written by hand, so they're shown as written. "
                   + "You can still reorder or remove them."));
             infoBanners.Children.Add(info);
         }
@@ -258,31 +258,21 @@ internal sealed class BuilderView : Grid
         };
 
         var pane = new StackPanel();
-        pane.Children.Add(new TextBlock { Text = "When you press", FontSize = 12, Foreground = Palette.Muted });
-        pane.Children.Add(new Border
-        {
-            Background = Palette.Selection,
-            BorderBrush = Palette.Edge,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(5),
-            Padding = new Thickness(9, 3, 9, 3),
-            Margin = new Thickness(0, 6, 0, 0),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Child = paneKeycap,
-        });
+        pane.Children.Add(new TextBlock { Text = "When you press", FontSize = Fluent.Type.Body, FontWeight = FontWeights.SemiBold, Foreground = Palette.Text });
+        pane.Children.Add(paneKeys);
         pane.Children.Add(paneLines);
         pane.Children.Add(paneChecked);
         pane.Children.Add(paneDetail);
         pane.Children.Add(new TextBlock
         {
             Text = "Nothing runs until you save.",
-            FontSize = 11.5,
+            FontSize = Fluent.Type.Caption,
             Foreground = Palette.Muted,
             Margin = new Thickness(0, 14, 0, 0),
         });
 
         paneCard = Fluent.Card(pane);
-        paneCard.Padding = new Thickness(14);
+        paneCard.Padding = new Thickness(16);
         AutomationProperties.SetName(paneCard, "Preview");
 
         wideHolder = Scroller(null);
@@ -308,7 +298,7 @@ internal sealed class BuilderView : Grid
         Children.Add(body);
 
         // ---- footer, pinned outside the scroller
-        cancelButton = Fluent.IconButton(Fluent.Cross, "Cancel", () => RequestLeave(exits.Back));
+        cancelButton = Fluent.TextButton("Cancel", () => RequestLeave(exits.Back));
         testButton = Fluent.IconButton(Fluent.Play, "Test run", TestRun, null, "Run it now and watch each step");
         saveButton = Fluent.Primary(SaveText, Fluent.Tick, Save);
         saveLabel = (TextBlock)((StackPanel)saveButton.Content).Children[1];
@@ -416,42 +406,29 @@ internal sealed class BuilderView : Grid
     /// <summary>The discard prompt. True to discard.</summary>
     internal bool ConfirmDiscard()
     {
-        var window = Fluent.Dialog(owner, "Discard your changes?", 420, 220);
-        window.SizeToContent = SizeToContent.Height;
-        window.ResizeMode = ResizeMode.NoResize;
-
         var discard = false;
         var name = nameBox.Text.Trim();
 
-        var layout = new StackPanel { Margin = new Thickness(22) };
-        layout.Children.Add(Fluent.Heading("Discard your changes?"));
-        var text = Fluent.Caption(
+        var text = Fluent.Body(
             $"{(name.Length > 0 ? name : "This automation")} hasn't been saved. If you leave now, your changes are lost.");
-        text.Margin = new Thickness(0, 8, 0, 0);
-        layout.Children.Add(text);
+        text.Margin = new Thickness(0, 12, 0, 0);
 
-        var keep = Fluent.Primary("Keep editing", Fluent.Back, window.Close);
+        Window? window = null;
+
+        // Keeping is the safe answer, so it is the accent button, the default and the cancel.
+        var keep = Fluent.Primary("Keep editing", Fluent.Back, () => window!.Close());
         keep.IsDefault = true;
         keep.IsCancel = true;
 
-        var drop = new Button
-        {
-            Content = new TextBlock { Text = "Discard", FontSize = 12.5, Foreground = Palette.Danger },
-            Padding = new Thickness(16, 8, 16, 8),
-            Margin = new Thickness(8, 0, 0, 0),
-            Cursor = Cursors.Hand,
-            Template = Fluent.OutlineButtonTemplate(Palette.Danger),
-        };
-
-        AutomationProperties.SetName(drop, "Discard");
-        drop.Click += (_, _) =>
+        var drop = Fluent.TextButton("Discard", () =>
         {
             discard = true;
-            window.Close();
-        };
+            window!.Close();
+        }, Palette.Danger);
 
-        layout.Children.Add(Fluent.Buttons(keep, drop));
-        window.Content = layout;
+        AutomationProperties.SetName(drop, "Discard");
+
+        window = Fluent.QuestionDialog(owner, "Discard your changes?", text, keep, drop);
         window.Loaded += (_, _) => keep.Focus();
         window.ShowDialog();
         return discard;
@@ -492,43 +469,29 @@ internal sealed class BuilderView : Grid
                 ? "It stays on, and the hotkey runs the new version."
                 : "It stays off until you switch it on.";
 
-        var window = Fluent.Dialog(owner, "Approve this automation?", 460, 240);
-        window.SizeToContent = SizeToContent.Height;
-        window.ResizeMode = ResizeMode.NoResize;
-
         var approved = false;
-        var layout = new StackPanel { Margin = new Thickness(22) };
-        layout.Children.Add(Fluent.Heading("Approve this automation?"));
 
-        var text = Fluent.Caption(
+        var text = Fluent.Body(
             $"Saving approves \u201c{name}\u201d. From now on, pressing {keys} runs its {steps} "
             + $"without asking first. {after}");
-        text.Margin = new Thickness(0, 8, 0, 0);
-        layout.Children.Add(text);
+        text.Margin = new Thickness(0, 12, 0, 0);
 
-        var cancel = new Button
-        {
-            Content = new TextBlock { Text = "Cancel", FontSize = 12.5, Foreground = Palette.Text },
-            Padding = new Thickness(16, 8, 16, 8),
-            Cursor = Cursors.Hand,
-            IsCancel = true,
-            Template = Fluent.OutlineButtonTemplate(Palette.Text),
-        };
+        Window? window = null;
 
+        var cancel = Fluent.TextButton("Cancel", () => window!.Close());
+        cancel.IsCancel = true;
         AutomationProperties.SetName(cancel, "Cancel");
-        cancel.Click += (_, _) => window.Close();
 
         var approve = Fluent.Primary("Approve and save", Fluent.Tick, () =>
         {
             approved = true;
-            window.Close();
+            window!.Close();
         });
 
-        approve.Margin = new Thickness(8, 0, 0, 0);
         AutomationProperties.SetName(approve, "Approve and save");
 
-        layout.Children.Add(Fluent.Buttons(cancel, approve));
-        window.Content = layout;
+        // Cancel first and focused, and no IsDefault anywhere: a reflexive Enter cancels.
+        window = Fluent.QuestionDialog(owner, "Approve this automation?", text, cancel, approve);
         window.Loaded += (_, _) => cancel.Focus();
         window.ShowDialog();
         return approved;
@@ -653,7 +616,7 @@ internal sealed class BuilderView : Grid
         var said = new TextBlock
         {
             Text = $"Step {index + 1} removed ({what}).",
-            FontSize = 12.5,
+            FontSize = Fluent.Type.Body,
             Foreground = Palette.Muted,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -714,7 +677,7 @@ internal sealed class BuilderView : Grid
             stepsPanel.Children.Add(new TextBlock
             {
                 Text = "No steps yet. Choose Add step to start.",
-                FontSize = 12.5,
+                FontSize = Fluent.Type.Body,
                 Foreground = Palette.Muted,
                 Margin = new Thickness(0, 0, 0, 8),
             });
@@ -846,9 +809,10 @@ internal sealed class BuilderView : Grid
 
     private void UpdatePane(BuilderDraft draft, DraftPreview preview)
     {
-        paneKeycap.Text = draft.Hotkey.Count > 0
-            ? PlanRenderer.DescribeTrigger(new HotkeyAI.Core.Dsl.Trigger { Keys = draft.Hotkey })
-            : "No hotkey yet";
+        // Key chips, the same as on the list, so the hotkey looks like keys everywhere it appears.
+        paneKeys.Child = draft.Hotkey.Count > 0
+            ? Fluent.KeyChips(PlanRenderer.DescribeTrigger(new HotkeyAI.Core.Dsl.Trigger { Keys = draft.Hotkey }))
+            : new TextBlock { Text = "No hotkey yet", FontSize = Fluent.Type.Body, Foreground = Palette.Muted };
 
         paneLines.Children.Clear();
 
@@ -857,7 +821,7 @@ internal sealed class BuilderView : Grid
             paneLines.Children.Add(new TextBlock
             {
                 Text = "Your automation appears here as you build it.",
-                FontSize = 12.5,
+                FontSize = Fluent.Type.Body,
                 Foreground = Palette.Muted,
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -880,9 +844,9 @@ internal sealed class BuilderView : Grid
             line.Children.Add(new TextBlock
             {
                 Text = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                FontFamily = new FontFamily("Consolas"),
-                FontSize = 12,
+                FontSize = Fluent.Type.Caption,
                 Foreground = Palette.Muted,
+                Margin = new Thickness(0, 2, 0, 0),
             });
 
             var right = new StackPanel();
@@ -891,7 +855,7 @@ internal sealed class BuilderView : Grid
             right.Children.Add(new TextBlock
             {
                 Text = incomplete ? $"Not finished — see step {i + 1}" : step!.Summary,
-                FontSize = 12.5,
+                FontSize = Fluent.Type.Body,
                 Foreground = incomplete ? Palette.Warning : Palette.Text,
                 TextWrapping = TextWrapping.Wrap,
             });
@@ -1379,16 +1343,16 @@ internal sealed class BuilderView : Grid
     private static TextBlock Section(string text, bool first = false) => new()
     {
         Text = text,
-        FontSize = 13,
-        FontWeight = FontWeights.Medium,
-        Foreground = Palette.Soft,
-        Margin = new Thickness(0, first ? 0 : 18, 0, 8),
+        FontSize = Fluent.Type.Body,
+        FontWeight = FontWeights.SemiBold,
+        Foreground = Palette.Text,
+        Margin = new Thickness(0, first ? 0 : 24, 0, 8),
     };
 
     private static TextBlock Small(string text) => new()
     {
         Text = text,
-        FontSize = 11,
+        FontSize = Fluent.Type.Caption,
         Foreground = Palette.Muted,
         TextWrapping = TextWrapping.Wrap,
         Margin = new Thickness(0, 6, 0, 0),
@@ -1424,7 +1388,7 @@ internal sealed class BuilderView : Grid
         {
             Text = hint,
             Foreground = Palette.Muted,
-            FontSize = 13,
+            FontSize = Fluent.Type.Body,
             IsHitTestVisible = false,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(12, 0, 0, 0),
@@ -1446,7 +1410,7 @@ internal sealed class BuilderView : Grid
         row.Children.Add(new TextBlock
         {
             Text = lead,
-            FontSize = 12.5,
+            FontSize = Fluent.Type.Body,
             Foreground = Palette.Muted,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 4, 0),

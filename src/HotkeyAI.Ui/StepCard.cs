@@ -109,7 +109,7 @@ internal sealed class StepCard : GroupBorder
             var title = new TextBlock
             {
                 Text = "Advanced step",
-                FontSize = 13,
+                FontSize = Fluent.Type.Body,
                 FontWeight = FontWeights.Medium,
                 Foreground = Palette.Text,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -812,11 +812,11 @@ internal sealed class StepCard : GroupBorder
     {
         var code = new Border
         {
-            Background = Palette.Surface,
+            Background = Palette.Field,
             BorderBrush = Palette.Edge,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 8, 10, 8),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(12, 8, 12, 8),
             MaxHeight = 160,
             Child = new ScrollViewer
             {
@@ -828,14 +828,14 @@ internal sealed class StepCard : GroupBorder
         ((ScrollViewer)code.Child).Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), Fluent.SlimScrollBar());
 
         advancedBody!.Text = advancedJson ?? "";
-        advancedBody.FontFamily = new FontFamily("Consolas");
-        advancedBody.FontSize = 11.5;
+        advancedBody.FontFamily = Fluent.MonoFont;
+        advancedBody.FontSize = Fluent.Type.Caption;
         advancedBody.Foreground = Palette.Text;
         advancedBody.TextWrapping = TextWrapping.Wrap;
 
         var editor = Fluent.Input(new TextBox
         {
-            FontFamily = new FontFamily("Consolas"),
+            FontFamily = Fluent.MonoFont,
             FontSize = 12,
             AcceptsReturn = true,
             AcceptsTab = false,
@@ -851,7 +851,7 @@ internal sealed class StepCard : GroupBorder
         editPanel.Children.Add(new TextBlock
         {
             Text = "Only edit this if you know the plan format.",
-            FontSize = 11.5,
+            FontSize = Fluent.Type.Caption,
             Foreground = Palette.Muted,
             Margin = new Thickness(0, 0, 0, 6),
         });
@@ -898,8 +898,8 @@ internal sealed class StepCard : GroupBorder
 
         fields.Children.Add(new TextBlock
         {
-            Text = "This step was written as a plan, so it can't be shown as a form. Here's what it does:",
-            FontSize = 12.5,
+            Text = "This step was written by hand, so it can't be shown as a form. Here's what it does:",
+            FontSize = Fluent.Type.Body,
             Foreground = Palette.Muted,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 8),
@@ -916,16 +916,15 @@ internal sealed class StepCard : GroupBorder
     private static TextBlock Label(string text) => new()
     {
         Text = text,
-        FontSize = 12.5,
-        FontWeight = FontWeights.Medium,
-        Foreground = Palette.Soft,
-        Margin = new Thickness(0, 0, 0, 6),
+        FontSize = Fluent.Type.Body,
+        Foreground = Palette.Text,
+        Margin = new Thickness(0, 0, 0, 8),
     };
 
     private static TextBlock Help(string text) => new()
     {
         Text = text,
-        FontSize = 11.5,
+        FontSize = Fluent.Type.Caption,
         Foreground = Palette.Muted,
         TextWrapping = TextWrapping.Wrap,
         Margin = new Thickness(0, 5, 0, 0),

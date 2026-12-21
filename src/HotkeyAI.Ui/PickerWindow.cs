@@ -328,7 +328,7 @@ internal sealed class PickerWindow : OverlayWindow
     /// </remarks>
     private static ControlTemplate RowTemplate()
     {
-        return SelectionRowTemplate(new Thickness(8, 1, 8, 1), new Thickness(12, 6, 10, 6));
+        return SelectionRowTemplate(new Thickness(8, 1, 8, 1), new Thickness(12, 4, 10, 4));
     }
 
     /// <summary>
@@ -348,7 +348,7 @@ internal sealed class PickerWindow : OverlayWindow
         var border = new FrameworkElementFactory(typeof(Border), "row");
         border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
         border.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
-        border.SetValue(PaddingProperty, padding);
+        border.SetValue(Border.PaddingProperty, padding);
         border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
         root.AppendChild(border);
 
