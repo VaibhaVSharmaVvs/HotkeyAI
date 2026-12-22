@@ -25,7 +25,8 @@ internal sealed partial class DashboardHost
         var permit = drafts.Offer(
             source,
             compiled,
-            replacingFileName is null ? null : new DraftSource(Find(replacingFileName), draft.Revision));
+            replacingFileName is null ? null : new DraftSource(Find(replacingFileName), draft.Revision),
+            NewlyPicked(draft));
 
         return permit.Ticket is null
             ? new DraftTestOffer(null, [], [new DraftProblem(permit.Step, null, permit.Refusal!)], true)

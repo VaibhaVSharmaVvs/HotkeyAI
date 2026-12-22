@@ -200,6 +200,7 @@ appears **under that field** and that the step badge turns red.
 | BLD-RUN-13 | P0 | Open an automation for editing, change its file in a text editor, then Test | Refused: it was changed outside the builder |
 | BLD-RUN-14 | P1 | Another app holds Ctrl+Alt+Shift+Esc | The test window says to use Stop |
 | BLD-RUN-15 | P1 | During a test, choose Dashboard in the tray menu | The form is greyed out and the window cannot be closed until the test ends |
+| BLD-RUN-20 | P0 | New draft that opens an app picked just now from *More on this PC*. Test, Start. Then cancel without saving | The box before the test shows where the program is. It opens. After cancelling, a plan file naming that app is still refused |
 | BLD-RUN-02 | P1 | Saved automation, Test run from the list | The running step is highlighted, the run stops at a failing step, and the transcript is available |
 | BLD-RUN-03 | P0 | During a test run of BLD-NEW-02, press the panic key (Ctrl+Alt+Shift+Esc) while the Wait step runs | The run stops within about 100 ms. No further step runs. The result reads stopped |
 | BLD-RUN-04 | P0 | Start a hotkey capture, then try to start a test run | The run is impossible while hotkeys are suspended |

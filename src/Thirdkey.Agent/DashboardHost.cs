@@ -786,7 +786,8 @@ internal sealed partial class DashboardHost(
 
     /// <summary>
     /// Apps seen in this session but not on the list yet. The builder can preview a step that uses
-    /// one; nothing can run it until <see cref="SaveDraft"/> puts it on the list.
+    /// one, and the user can test that draft. Nothing else can run it until <see cref="SaveDraft"/> puts
+    /// it on the list.
     /// </summary>
     private readonly ConcurrentDictionary<string, PickedApp> offered = new(StringComparer.OrdinalIgnoreCase);
 
@@ -857,23 +858,23 @@ internal sealed partial class DashboardHost(
     /// <summary>
     /// Put the apps this draft's form steps open on this PC's list. Null, or why that failed.
     /// </summary>
+    private string? KeepPickedApps(BuilderDraft draft) => AgentStore.PickedApps.Add(NewlyPicked(draft));
+
+    /// <summary>Apps picked in this session that this draft's form steps open.</summary>
     /// <remarks>
     /// Form steps only. An app named in an advanced step's JSON was typed or pasted, not picked.
     /// </remarks>
-    private string? KeepPickedApps(BuilderDraft draft)
-    {
-        var used = (draft.Steps ?? [])
+    private List<PickedApp> NewlyPicked(BuilderDraft draft) =>
+    [
+        .. (draft.Steps ?? [])
             .Where(s => s.AdvancedJson is null)
             .SelectMany(s => (ActionCatalog.Find(s.ActionId)?.Fields ?? [])
                 .Where(f => f.Kind == FieldKind.App)
                 .Select(f => s.Values?.GetValueOrDefault(f.Name)))
             .OfType<string>()
             .Select(name => offered.GetValueOrDefault(name.Trim()))
-            .OfType<PickedApp>()
-            .ToList();
-
-        return AgentStore.PickedApps.Add(used);
-    }
+            .OfType<PickedApp>(),
+    ];
 
     public IReadOnlyList<string> AllowedRoots() => policy.AllowedRoots;
 

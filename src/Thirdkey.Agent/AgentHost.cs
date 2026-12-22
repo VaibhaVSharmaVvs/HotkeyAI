@@ -165,7 +165,8 @@ public static class AgentHost
         Report(loaded, registrations, history);
         history.Save();
 
-        var desktop = new WindowsDesktop(new WpfPrompts(), new AppResolver(policy.PickedApps));
+        var trials = new TrialPickedApps(policy.PickedApps);
+        var desktop = new WindowsDesktop(new WpfPrompts(), new AppResolver(trials));
         var executor = new PlanExecutor(desktop, new PathGuard(policy.AllowedRoots, new WindowsRealPath()));
         // RunContinuationsAsynchronously matters here. Quit is signalled from the tray menu's
         // click handler, which runs on the UI thread; without this the whole shutdown sequence —
@@ -242,7 +243,7 @@ public static class AgentHost
             lastRuns,
             versions,
             runner,
-            new DraftTestGate(runner, () => panicKey, policy),
+            new DraftTestGate(runner, () => panicKey, policy, trials),
             desktop.Resolver,
             new JsonSettingsStorage(AgentPaths.Settings, AgentLog.Line));
 

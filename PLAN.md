@@ -233,7 +233,8 @@ This widens what a hotkey can start, so it is part of control 2. The design was 
 approved in December 2026:
 
 - The person chooses the app in the form, from the Start menu or with Browse. Saving adds it to a
-  list on that PC, encrypted for their Windows account. Nothing else adds to the list.
+  list on that PC, encrypted for their Windows account. Nothing else adds to the list. A test
+  before saving can start an app just picked, in that one run only, and leaves it off the list.
 - The plan names the app by a fingerprint of what will be started. If the entry is edited, the
   hotkey stops working instead of starting something else.
 - A plan that names an app not on this PC's list is refused. One that names an app on the list is

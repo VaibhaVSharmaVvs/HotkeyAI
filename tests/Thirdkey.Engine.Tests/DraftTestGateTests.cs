@@ -122,6 +122,37 @@ public sealed class DraftTestGateTests
     }
 
     [Fact]
+    public async Task AnAppJustPickedRunsInItsOwnTestAndNowhereElse()
+    {
+        var paint = new PickedApp("Paint", PickedAppKind.Desktop, @"C:\Apps\paint.exe", [], "paint");
+        var trials = new TrialPickedApps(PickedAppList.Empty);
+        desktop.Picked = trials;
+        var picking = new DraftTestGate(runner, () => panic, Policy, trials);
+
+        var draft = Form(new CatalogStep("open_app", new Dictionary<string, string>
+        {
+            ["app"] = paint.Name,
+            ["waitUntilReady"] = "false",
+        }));
+        var compiled = DraftCompiler.Compile(draft, new CompileOptions
+        {
+            Policy = Policy with { PickedApps = new PickedAppList([paint]) },
+        });
+        Assert.True(compiled.CanSave, string.Join("\n", compiled.Errors));
+
+        // Named in the plan, but not one the form says was picked.
+        Assert.Null(picking.Offer(draft, compiled, null).Ticket);
+
+        var permit = picking.Offer(draft, compiled, null, [paint]);
+        Assert.Null(permit.Refusal);
+        Assert.Null(trials.Find(paint.Name));
+
+        Assert.True((await picking.RunAsync(permit.Ticket!)).Succeeded);
+        Assert.Equal([@"launch:C:\Apps\paint.exe:"], desktop.Effects);
+        Assert.Null(trials.Find(paint.Name));
+    }
+
+    [Fact]
     public void AnIncompleteDraftIsRefused() =>
         Assert.Null(Offer(Form(new CatalogStep("", new Dictionary<string, string>()))).Ticket);
 

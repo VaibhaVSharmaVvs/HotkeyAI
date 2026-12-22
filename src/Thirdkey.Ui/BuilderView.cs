@@ -1101,7 +1101,7 @@ internal sealed class BuilderView : Grid
                 return;
             }
 
-            if (!ConfirmTest(offer))
+            if (!ConfirmTest(offer, draft))
             {
                 host.WithdrawDraftTest();
                 RefreshPreview();
@@ -1170,12 +1170,12 @@ internal sealed class BuilderView : Grid
 
     /// <summary>List every step and say this is real. True to start.</summary>
     /// <remarks>Cancel is focused and nothing is the default, as in <see cref="ConfirmApproval"/>.</remarks>
-    private bool ConfirmTest(DraftTestOffer offer)
+    private bool ConfirmTest(DraftTestOffer offer, BuilderDraft draft)
     {
         var start = false;
         var body = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
         body.Children.Add(Fluent.Body(
-            "This runs for real, once. What it does can't be undone."));
+            $"This runs for real, once. What it does can't be undone.{PickedAppLines(draft)}"));
         body.Children.Add(StepList(offer.Steps));
         body.Children.Add(Fluent.Caption(
             "This window moves out of the way first. "

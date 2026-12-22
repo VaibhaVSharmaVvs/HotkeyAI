@@ -67,6 +67,8 @@ public sealed record DraftTestOutcome(
 /// <item>A draft opened from a file needs that file to still be approved and unchanged.</item>
 /// <item>Raw actions run only if the approved file already holds them. JSON typed or pasted into an
 /// Advanced step has to be saved, which approves it, before it can run.</item>
+/// <item>An app the user has just picked in the form can start in that one run. Only saving puts it
+/// on this PC's list, so no other plan can use it.</item>
 /// <item>Nothing starts while hotkeys are paused, because the panic key is paused with them.</item>
 /// </list>
 /// <para>
@@ -75,10 +77,20 @@ public sealed record DraftTestOutcome(
 /// one-run-at-a-time rule all apply.
 /// </para>
 /// </remarks>
+/// <param name="runner">Runs the draft.</param>
+/// <param name="panicKey">Whether the panic key works right now.</param>
+/// <param name="policy">What saving checks a plan against.</param>
+/// <param name="trials">
+/// The picked apps the executor looks in. Without it, a draft that opens an app not yet saved fails.
+/// </param>
 public sealed class DraftTestGate(
-    AutomationRunner runner, Func<PanicKeyState> panicKey, PolicyOptions? policy = null)
+    AutomationRunner runner,
+    Func<PanicKeyState> panicKey,
+    PolicyOptions? policy = null,
+    TrialPickedApps? trials = null)
 {
-    private sealed record Pending(string Ticket, string Hash, Automation Plan, DraftCompilation Compiled);
+    private sealed record Pending(
+        string Ticket, string Hash, Automation Plan, DraftCompilation Compiled, IReadOnlyList<PickedApp> Picked);
 
     private readonly PolicyOptions policy = policy ?? PolicyOptions.Default;
     private readonly Lock gate = new();
@@ -103,16 +115,22 @@ public sealed class DraftTestGate(
     /// <param name="draft">What the form holds.</param>
     /// <param name="compiled">What it compiled to.</param>
     /// <param name="source">Where it was opened from, or null for a new automation.</param>
-    public DraftTestPermit Offer(Draft draft, DraftCompilation compiled, DraftSource? source)
+    /// <param name="picked">Apps its form steps open that saving would add to this PC's list.</param>
+    public DraftTestPermit Offer(
+        Draft draft, DraftCompilation compiled, DraftSource? source, IReadOnlyList<PickedApp>? picked = null)
     {
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(compiled);
 
         Withdraw();
+        picked ??= [];
+
+        // Saving adds the picked apps and then validates, so this checks the same thing.
+        var saving = policy with { PickedApps = new TrialPickedApps(policy.PickedApps, picked) };
 
         if (!compiled.CanSave
             || compiled.Json is not { } json
-            || !PlanValidator.Validate(json, policy).IsValid)
+            || !PlanValidator.Validate(json, saving).IsValid)
         {
             return new(null, "The automation is not complete yet.");
         }
@@ -155,7 +173,7 @@ public sealed class DraftTestGate(
 
         lock (gate)
         {
-            pending = new Pending(ticket, AutomationStore.HashOf(json), plan, compiled);
+            pending = new Pending(ticket, AutomationStore.HashOf(json), plan, compiled, picked);
         }
 
         return new(ticket, null);
@@ -202,6 +220,7 @@ public sealed class DraftTestGate(
         }
 
         var watcher = new StepWatcher(run.Compiled, stepStarting);
+        using var allowed = trials?.Allow(run.Picked);
 
         var attempt = await runner
             .RunAsync("unsaved draft", run.Plan, "test before saving", watcher, remember: false, stop)
