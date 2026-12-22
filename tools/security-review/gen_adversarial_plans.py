@@ -8,7 +8,7 @@ correct automation means, and mixing refusals into it would break the golden pre
 Usage:
     python tools/security-review/gen_adversarial_plans.py <output-dir>
     # then, from the repo root:
-    #   dotnet build src/HotkeyAI.Cli
+    #   dotnet build src/Thirdkey.Cli
     #   pwsh tools/security-review/run_adversarial_plans.ps1 <output-dir>
 
 Each case carries the control it attacks and the verdict the review observed, so a later
@@ -229,7 +229,7 @@ case("t25-negatives", "policy bounds", "reject", "reject",
      variables=[{"name": "l", "type": "pathList"}, {"name": "i", "type": "path"}])
 
 case("t22-integer-overflow", "error quality", "reject, blaming the plan",
-     "reject, blaming Hotkey AI",
+     "reject, blaming Thirdkey",
      ["CTRL", "ALT", "B"],
      [{"id": "a1", "type": "wait", "durationMs": 9223372036854775807}])
 

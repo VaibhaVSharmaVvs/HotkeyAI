@@ -1,6 +1,6 @@
 # Builder: manual test plan
 
-The WPF builder in `HotkeyAI.Ui` has no automated tests. This plan covers what a person has to
+The WPF builder in `Thirdkey.Ui` has no automated tests. This plan covers what a person has to
 check by hand before the builder ships. The compiler, decompiler, store and settings underneath
 it are covered by automated tests: `CatalogTests`, `CatalogAdversarialTests`, `BuilderSaveTests`,
 `BuilderAdversarialTests`, `SettingsStorageTests` and `OriginExecutionTests`. Where an automated
@@ -17,10 +17,10 @@ behind the behaviour are in [`docs/decisions.md`](../decisions.md).
   `RUN`, `KB` (keyboard), `A11Y`, `UPG` (upgrade).
 - **Priority:** P0 = blocks release (safety or data loss), P1 = core flow, P2 = polish.
 - **Environment:** Windows 11, a published agent (`dotnet publish` both Agent and Cli into
-  `%LOCALAPPDATA%\HotkeyAI\app`), a standard user account (not elevated), Spotify installed and
+  `%LOCALAPPDATA%\Thirdkey\app`), a standard user account (not elevated), Spotify installed and
   signed in, VS Code installed. Write down the build SHA for each run.
-- **Folders:** automations live in `%LOCALAPPDATA%\HotkeyAI\automations`. Settings are in
-  `settings.json` next to them (see `AgentPaths`). Take a copy of the whole `HotkeyAI` folder
+- **Folders:** automations live in `%LOCALAPPDATA%\Thirdkey\automations`. Settings are in
+  `settings.json` next to them (see `AgentPaths`). Take a copy of the whole `Thirdkey` folder
   before the UPG cases.
 - **Fixture plans:** `examples/spotify-play.json` (builder-made, reopens as forms) and
   `examples/media-play-pause.json` (V1, no `origin`, reopens as Advanced).
@@ -63,7 +63,7 @@ behind the behaviour are in [`docs/decisions.md`](../decisions.md).
 | ID | Pri | Preconditions | Steps | Expected |
 |---|---|---|---|---|
 | BLD-NEW-01 | P1 | — | Open New automation | Name is empty with placeholder *e.g. Music*. Hotkey is **None** with **Set hotkey**. There is **one** empty step card reading **Choose an action**. Footer caption: **Saving approves it and turns it on.** Focus is in Name |
-| BLD-NEW-02 | P0 | Spotify installed, not running. Ctrl+Shift+P is free | Name it *Music*. Set the hotkey to Ctrl+Shift+P. Step 1: **Open an app** → Spotify, leaving *Wait until it's ready* on. Add step 2: **Wait** → 1.5. Add step 3: **Play / Pause**. Watch the preview, then Save | The preview updates live and matches `dotnet run --project src/HotkeyAI.Cli -- explain examples/spotify-play.json` line for line (ids `s1 s1b s2 s3`; "Hotkey Ctrl + Shift + P"). Badges read Verified, nothing to check, Unverified. Save returns to the list with **Music saved and turned on. Press Ctrl + Shift + P to run it.** The row is scrolled into view and tinted, shows as approved and on, and needs no Review |
+| BLD-NEW-02 | P0 | Spotify installed, not running. Ctrl+Shift+P is free | Name it *Music*. Set the hotkey to Ctrl+Shift+P. Step 1: **Open an app** → Spotify, leaving *Wait until it's ready* on. Add step 2: **Wait** → 1.5. Add step 3: **Play / Pause**. Watch the preview, then Save | The preview updates live and matches `dotnet run --project src/Thirdkey.Cli -- explain examples/spotify-play.json` line for line (ids `s1 s1b s2 s3`; "Hotkey Ctrl + Shift + P"). Badges read Verified, nothing to check, Unverified. Save returns to the list with **Music saved and turned on. Press Ctrl + Shift + P to run it.** The row is scrolled into view and tinted, shows as approved and on, and needs no Review |
 | BLD-NEW-03 | P0 | BLD-NEW-02 saved | Close Spotify. Press Ctrl+Shift+P | Spotify starts, its window appears, and about 1.5 s later playback starts. The last run reads "ran, 1 unverified" |
 | BLD-NEW-04 | P1 | BLD-NEW-02 saved | Open the saved file in a text editor | The JSON equals `examples/spotify-play.json` apart from name, description and hotkey. Each step's first action has an `origin`, and `wait_for_window` has none |
 | BLD-NEW-05 | P1 | — | Build *Open an app* → Spotify with *Wait until it's ready* **off**, then *Play / Pause*. Save and run with Spotify closed | Saves. On a cold start, play may be lost because Spotify was not ready. This documents why the Wait step exists, not a defect |
@@ -159,7 +159,7 @@ appears **under that field** and that the step badge turns red.
 | BLD-APR-04 | P0 | A pending (never approved) automation | Expand it and press Edit | Refused: *Review and approve this automation first…*. The builder does not open (see implementation note 1) |
 | BLD-APR-05 | P0 | A builder-saved automation | Change it in a text editor | It shows as changed and stops running until it is approved again |
 | BLD-APR-06 | P0 | Editing an approved automation in the builder | While the builder is open, change the file on disk in a text editor. Then Save in the builder | The builder's version is saved and approved, and the outside edit is overwritten. **Confirm with product** whether a warning about the outside change is wanted. Today there is none, and the outside version is only in history if the agent reloaded in between |
-| BLD-APR-07 | P0 | — | `dotnet run --project src/HotkeyAI.Cli -- list`, then `approve` | The CLI shows builder-saved files as approved and the others as pending. The CLI never approves without a prompt |
+| BLD-APR-07 | P0 | — | `dotnet run --project src/Thirdkey.Cli -- list`, then `approve` | The CLI shows builder-saved files as approved and the others as pending. The CLI never approves without a prompt |
 
 ## J. Edit, version history and diff
 
@@ -212,7 +212,7 @@ appears **under that field** and that the step badge turns red.
 | BLD-UPG-03 | P0 | Agent stopped | Make `settings.json` empty, then `{ not json`, then `{"maxSteps": 0}`, then `{"maxSteps": 999}`, then a folder named `settings.json`. Start the agent each time | The agent always starts and the limit is 10, with one log line explaining why. Hotkeys work |
 | BLD-UPG-04 | P1 | `settings.json` locked by another process (`$f=[IO.File]::Open($path,'Open','ReadWrite','None')`) | Open the builder, then change the limit | The builder opens with limit 10. Changing the limit shows *Could not save settings: …*. No crash |
 | BLD-UPG-05 | P2 | `settings.json` contains `{"maxSteps": 7, "theme": "dark"}` | Change the limit to 8 | The limit is 8 and `theme` is still in the file |
-| BLD-UPG-06 | P1 | Publish only the Agent, not the Cli (the mistake CLAUDE.md warns about) | Run `HotkeyAI.Cli list` | Documents the failure (`MissingMethodException`). Release notes must say to publish both |
+| BLD-UPG-06 | P1 | Publish only the Agent, not the Cli (the mistake CLAUDE.md warns about) | Run `Thirdkey.Cli list` | Documents the failure (`MissingMethodException`). Release notes must say to publish both |
 
 ---
 

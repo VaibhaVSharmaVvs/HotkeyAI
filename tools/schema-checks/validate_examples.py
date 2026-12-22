@@ -9,7 +9,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 repo = Path(sys.argv[1])
-schema = json.loads((repo / "schema" / "hotkeyai-dsl-v1.schema.json").read_text(encoding="utf-8"))
+schema = json.loads((repo / "schema" / "thirdkey-dsl-v1.schema.json").read_text(encoding="utf-8"))
 
 Draft202012Validator.check_schema(schema)
 print("schema is a valid draft 2020-12 document\n")

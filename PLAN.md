@@ -148,8 +148,9 @@ Before announcing it:
       some revenue-earning users for a maintenance fee.
 - [ ] Clear the name Thirdkey: trademark, domain, GitHub, Microsoft Store and winget searches, and
       a legal check.
-- [ ] Rename the app on its own branch, following the
-      [rename rules](docs/decisions.md#renaming-the-app), or existing approvals break.
+- [x] Rename the app to Thirdkey, following the [rename rules](docs/decisions.md#renaming-the-app).
+- [ ] Upgrade a real PC from Hotkey AI: every approved hotkey still works, and the app starts once at
+      login. Check the tray icon there too.
 
 For the release:
 

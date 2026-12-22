@@ -7,7 +7,7 @@ Usage:
     python tools/schema-checks/gen_capabilities.py .            # write docs/capabilities.md
     python tools/schema-checks/gen_capabilities.py . --check    # fail if out of date (CI)
 
-The C# generator in HotkeyAI.Core must produce byte-identical output; this file is its spec.
+The C# generator in Thirdkey.Core must produce byte-identical output; this file is its spec.
 """
 import json, sys
 from pathlib import Path
@@ -28,7 +28,7 @@ CATEGORIES = [
 
 repo = Path(sys.argv[1])
 check_only = "--check" in sys.argv
-schema = json.loads((repo / "schema" / "hotkeyai-dsl-v1.schema.json").read_text(encoding="utf-8"))
+schema = json.loads((repo / "schema" / "thirdkey-dsl-v1.schema.json").read_text(encoding="utf-8"))
 defs = schema["$defs"]
 
 
@@ -106,13 +106,13 @@ out = []
 w = out.append
 
 w("<!-- GENERATED FILE — do not edit.")
-w("     Source: schema/hotkeyai-dsl-v1.schema.json")
+w("     Source: schema/thirdkey-dsl-v1.schema.json")
 w("     Regenerate: python tools/schema-checks/gen_capabilities.py . -->")
 w("")
 w("# Capabilities")
 w("")
-w("Every action Hotkey AI can perform. This is generated from")
-w("[`schema/hotkeyai-dsl-v1.schema.json`](../schema/hotkeyai-dsl-v1.schema.json), which is the")
+w("Every action Thirdkey can perform. This is generated from")
+w("[`schema/thirdkey-dsl-v1.schema.json`](../schema/thirdkey-dsl-v1.schema.json), which is the")
 w("authoritative contract — when something here is ambiguous, read the schema.")
 w("")
 w("## Choosing an action")

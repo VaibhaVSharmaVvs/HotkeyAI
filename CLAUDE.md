@@ -1,12 +1,12 @@
-# Hotkey AI
+# Thirdkey
 
 Windows tray app: a global hotkey fires a validated automation plan, which the engine
 executes, verifies, and can roll back. See `PLAN.md` for what is being built and the safety
 controls, and `docs/decisions.md` for why the design is the way it is.
 
-**Stack:** C# / .NET 10 (LTS), WPF. Two processes — `HotkeyAI.Agent` (tray, always resident,
-owns the hotkey pump, and hosts the overlays, dashboard and builder) and `HotkeyAI.Cli`.
-`HotkeyAI.Ui` is a WPF library the agent hosts, not a process of its own. `HotkeyAI.Core` targets plain `net10.0` with no Windows dependencies.
+**Stack:** C# / .NET 10 (LTS), WPF. Two processes — `Thirdkey.Agent` (tray, always resident,
+owns the hotkey pump, and hosts the overlays, dashboard and builder) and `Thirdkey.Cli`.
+`Thirdkey.Ui` is a WPF library the agent hosts, not a process of its own. `Thirdkey.Core` targets plain `net10.0` with no Windows dependencies.
 
 ## The one thing to understand
 
@@ -15,14 +15,14 @@ JSON artefact**, never generated code — which is what makes it previewable, di
 versionable, and safe to run on a keypress.
 
 **Users build automations in the form.** The builder compiles form steps into a plan through the
-action catalog (`src/HotkeyAI.Core/Catalog`). Automations can also be written by hand or in Claude
+action catalog (`src/Thirdkey.Core/Catalog`). Automations can also be written by hand or in Claude
 Code against the schema, which is a normal task in this repo. The app does not call any AI yet;
 Goal 3 in `PLAN.md` adds that, and it will fill in the form rather than write plans. Comments
 that say "V2" mean that step.
 
 ## Authoring an automation
 
-The contract is `schema/hotkeyai-dsl-v1.schema.json` — draft 2020-12, and authoritative. Read
+The contract is `schema/thirdkey-dsl-v1.schema.json` — draft 2020-12, and authoritative. Read
 it before writing a plan; do not infer the shape from the examples alone. `docs/capabilities.md`
 is the readable summary of the same thing.
 
@@ -32,14 +32,14 @@ is the readable summary of the same thing.
    exists).
 3. **Validate before claiming it works:**
    ```powershell
-   dotnet run --project src/HotkeyAI.Cli -- validate <file>
-   dotnet run --project src/HotkeyAI.Cli -- validate <file> --json   # for a fix loop
+   dotnet run --project src/Thirdkey.Cli -- validate <file>
+   dotnet run --project src/Thirdkey.Cli -- validate <file> --json   # for a fix loop
    ```
    Errors carry a JSON Pointer and say what to change. Exit codes: `0` valid, `1` invalid,
    `2` bad usage or unreadable file — so a loop can branch on them without parsing output.
 4. **Check the plan says what you meant**, not just that it parses:
    ```powershell
-   dotnet run --project src/HotkeyAI.Cli -- explain <file>
+   dotnet run --project src/Thirdkey.Cli -- explain <file>
    ```
    This prints the same preview the UI will show, including which actions are `(unverified)`.
    An automation that validates but explains wrongly is still wrong.
@@ -76,22 +76,22 @@ is the readable summary of the same thing.
 ## Repo layout
 
 ```
-schema/     hotkeyai-dsl-v1.schema.json   the contract, hand-authored, source of truth
+schema/     thirdkey-dsl-v1.schema.json   the contract, hand-authored, source of truth
 docs/       capabilities.md                generated from the schema; do not hand-edit
             decisions.md                   why the design is the way it is
             spike-findings.md              what was observed about Windows; keep as evidence
             qa/builder-test-plan.md        manual test plan for the builder
 examples/   reference automations          also the regression corpus + first-run examples
 tools/      schema-checks/                 Python schema hygiene + example validation
-src/        HotkeyAI.Core                  DSL, schema, validators — no Windows deps
-            HotkeyAI.Engine                executor + safety controls, against IDesktop
-            HotkeyAI.Windows               Win32 IDesktop -- the only project using Win32
-            HotkeyAI.Cli                   validate / explain / run / list / approve / autostart
-            HotkeyAI.Agent                 tray host: hotkeys, panic key, execution log, dashboard
-            HotkeyAI.Ui                    overlays, tray icon, dashboard, builder
-tests/      HotkeyAI.Core.Tests            conformance, validators, error quality
-            HotkeyAI.Engine.Tests          safety controls and execution, via FakeDesktop
-            HotkeyAI.Windows.Tests         the pure decisions in the Win32 layer; Windows-only
+src/        Thirdkey.Core                  DSL, schema, validators — no Windows deps
+            Thirdkey.Engine                executor + safety controls, against IDesktop
+            Thirdkey.Windows               Win32 IDesktop -- the only project using Win32
+            Thirdkey.Cli                   validate / explain / run / list / approve / autostart
+            Thirdkey.Agent                 tray host: hotkeys, panic key, execution log, dashboard
+            Thirdkey.Ui                    overlays, tray icon, dashboard, builder
+tests/      Thirdkey.Core.Tests            conformance, validators, error quality
+            Thirdkey.Engine.Tests          safety controls and execution, via FakeDesktop
+            Thirdkey.Windows.Tests         the pure decisions in the Win32 layer; Windows-only
             corpus/plans                   59 golden plans: the regression suite
             corpus/rendered                their pinned previews, one file per plan
             Shared/                        linked into both cross-platform test projects
@@ -111,11 +111,11 @@ tests/      HotkeyAI.Core.Tests            conformance, validators, error qualit
 - **The picker's ranking lives in `Core`, not in the WPF project.** `FuzzyMatcher` is a pure
   function with tests that run on Linux CI, because ranking is the only part of an overlay that
   can be quietly wrong: showing the right items in the wrong order looks fine in a screenshot and
-  costs someone the wrong project. `HotkeyAI.Ui` renders what it is told and decides nothing.
-- **`HotkeyAI.Core` and `HotkeyAI.Engine` stay free of Windows dependencies.** The engine
+  costs someone the wrong project. `Thirdkey.Ui` renders what it is told and decides nothing.
+- **`Thirdkey.Core` and `Thirdkey.Engine` stay free of Windows dependencies.** The engine
   reaches the OS only through `IDesktop`, which is what makes the safety controls testable —
   step caps, the panic key, the sensitive-window guard and the path guard all have tests that
-  run on Linux CI. Anything touching Win32 belongs in `HotkeyAI.Windows` or above it.
+  run on Linux CI. Anything touching Win32 belongs in `Thirdkey.Windows` or above it.
   CI has two build jobs, and the split *is* the enforcement: `core-and-engine-on-linux` builds and
   tests those four projects by name on Ubuntu, so a Windows reference creeping into either one
   fails there immediately; `everything-on-windows` covers the Win32 layer, the overlays, the tray
@@ -138,13 +138,13 @@ tests/      HotkeyAI.Core.Tests            conformance, validators, error qualit
 automation *means*: the validator's verdict, the round trip through JSON, and the text a user
 reads before approving. Fifteen are realistic automations; the rest each pin one dimension —
 a postcondition type, a predicate, a nesting depth, a selector field — and
-`catalog-every-entry` pins what each builder catalog action (`src/HotkeyAI.Core/Catalog`)
+`catalog-every-entry` pins what each builder catalog action (`src/Thirdkey.Core/Catalog`)
 compiles to. Regenerate that one only when a catalog entry's version is bumped.
 
 Changing the renderer deliberately means regenerating the previews and **reading the diff**:
 
 ```powershell
-$env:HOTKEYAI_UPDATE_GOLDENS = "1"; dotnet test tests/HotkeyAI.Core.Tests; $env:HOTKEYAI_UPDATE_GOLDENS = $null
+$env:THIRDKEY_UPDATE_GOLDENS = "1"; dotnet test tests/Thirdkey.Core.Tests; $env:THIRDKEY_UPDATE_GOLDENS = $null
 ```
 
 Regenerating without reading the diff defeats the test. A corpus plan is also executed against
@@ -153,32 +153,32 @@ taught to `PlanExecutor.DispatchAsync`.
 
 ```powershell
 # authoring an automation
-dotnet run --project src/HotkeyAI.Cli -- validate examples/my-plan.json
-dotnet run --project src/HotkeyAI.Cli -- validate examples/my-plan.json --json
-dotnet run --project src/HotkeyAI.Cli -- explain  examples/my-plan.json
-dotnet run --project src/HotkeyAI.Cli -- schema           # print the contract
+dotnet run --project src/Thirdkey.Cli -- validate examples/my-plan.json
+dotnet run --project src/Thirdkey.Cli -- validate examples/my-plan.json --json
+dotnet run --project src/Thirdkey.Cli -- explain  examples/my-plan.json
+dotnet run --project src/Thirdkey.Cli -- schema           # print the contract
 
 # running a plan that prompts
-dotnet run --project src/HotkeyAI.Cli -- run examples/my-plan.json          # console prompts
-dotnet run --project src/HotkeyAI.Cli -- run examples/my-plan.json --ui     # the real overlays
+dotnet run --project src/Thirdkey.Cli -- run examples/my-plan.json          # console prompts
+dotnet run --project src/Thirdkey.Cli -- run examples/my-plan.json --ui     # the real overlays
 
 # the resident agent (it is windowed, so anything console-shaped is a CLI verb)
-dotnet run --project src/HotkeyAI.Cli -- list                 # what is installed and approved
-dotnet run --project src/HotkeyAI.Cli -- approve              # review and approve pending plans
-dotnet run --project src/HotkeyAI.Cli -- autostart on|off|status
+dotnet run --project src/Thirdkey.Cli -- list                 # what is installed and approved
+dotnet run --project src/Thirdkey.Cli -- approve              # review and approve pending plans
+dotnet run --project src/Thirdkey.Cli -- autostart on|off|status
 
-# publishing: always both, into one folder. They share HotkeyAI.Engine.dll, so publishing one
+# publishing: always both, into one folder. They share Thirdkey.Engine.dll, so publishing one
 # leaves the other bound to a stale copy and it dies with MissingMethodException.
-dotnet publish src/HotkeyAI.Agent -c Release -o "$env:LOCALAPPDATA\HotkeyAI\app"
-dotnet publish src/HotkeyAI.Cli   -c Release -o "$env:LOCALAPPDATA\HotkeyAI\app"
+dotnet publish src/Thirdkey.Agent -c Release -o "$env:LOCALAPPDATA\Thirdkey\app"
+dotnet publish src/Thirdkey.Cli   -c Release -o "$env:LOCALAPPDATA\Thirdkey\app"
 
 # whole-repo checks (both run in CI)
-python tools/schema-checks/check_schema.py schema/hotkeyai-dsl-v1.schema.json
+python tools/schema-checks/check_schema.py schema/thirdkey-dsl-v1.schema.json
 python tools/schema-checks/validate_examples.py .
 python tools/schema-checks/gen_capabilities.py . --check
 
 # the app icon. Only when the logo changes: the .ico is committed, because MSBuild's
-# ApplicationIcon needs a file on disk and HotkeyAI.Ui embeds the same file for the tray.
+# ApplicationIcon needs a file on disk and Thirdkey.Ui embeds the same file for the tray.
 # Needs headless Chrome to rasterise the SVG — a design-time dependency, never a build one.
 python tools/icon/make_icon.py .
 dotnet build

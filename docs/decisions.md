@@ -9,7 +9,7 @@ The reasons behind the design, kept so that nobody undoes one by accident. The p
 **A hotkey runs a plan, never generated code.** A plan is JSON that the app validates, shows in
 words, compares, versions and restores. A generated script would allow none of that.
 
-**The schema is the contract.** `schema/hotkeyai-dsl-v1.schema.json` is written by hand. The C#
+**The schema is the contract.** `schema/thirdkey-dsl-v1.schema.json` is written by hand. The C#
 records are held to it by a test in both directions, and `docs/capabilities.md` is generated from
 it. Its descriptions are read by AI, so write them for a reader who has never seen the format.
 
@@ -103,24 +103,36 @@ key also shows in Task Manager, where people look for software like this.
 
 ## Renaming the app
 
-The new name is **Thirdkey**. "AI" in the old name is misleading, because the app works without it.
-The name has not been cleared: trademark, domain, Microsoft Store and winget searches and a legal
-check come before release. The code still says Hotkey AI.
+The app was called Hotkey AI and is now **Thirdkey**. "AI" was misleading, because the app works
+without it. The name has not been cleared: trademark, domain, Microsoft Store and winget searches
+and a legal check come before release.
 
-Most of a rename is mechanical. Three parts are not:
+Three places still say the old name on purpose. **Do not "finish" the rename there:**
 
-1. **Data folder** (`AgentPaths.cs`, `%LOCALAPPDATA%\HotkeyAI`): move it on first start, and check
-   its permissions afterwards. Otherwise the user's hotkeys seem to vanish.
-2. **Approval key** (`DpapiApprovalStorage.cs`, `"HotkeyAI.approvals.v1"`): **do not change it.**
-   Nobody sees it, and changing it cancels every approval.
-3. **Start at login** (`Autostart.cs`, `"Hotkey AI"`): remove the old entry and add the new one
-   together, or two copies start and fight over the hotkeys.
+1. **Approval key** (`DpapiApprovalStorage.cs`, `"HotkeyAI.approvals.v1"`): it is part of the
+   encryption. Changing it cancels every approval.
+2. **Agent lock** (`AgentPaths.AgentMutex`): old and new agents share it, so they cannot run side by
+   side and fight over the hotkeys.
+3. **Where to find the old data** (`AgentPaths.LegacyRoot`, `Autostart.LegacyValueName`).
 
-Done when a PC with approved hotkeys upgrades and every one is still approved, still works, and
-starts at login once.
+On its first start, the agent brings over what the old app left behind:
 
-A new logo is chosen but not in the app yet. The old one's gradients blur at 16 px in the tray.
-Check the new one on light and dark taskbars at 100% and 150% scaling.
+- **Data folder** (`StoreMigration.cs`): from `%LOCALAPPDATA%\HotkeyAI` to
+  `%LOCALAPPDATA%\Thirdkey`, item by item. Renaming the whole folder would not work, because
+  installing the app creates the new folder first. Nothing is overwritten: where both folders have
+  the same file, the old one stays put and the log says so. A failure is shown and retried on the
+  next start. The old `app` folder is left for the user to delete.
+- **Start at login** (`Autostart.cs`): the new entry is written before the old one is removed. An
+  entry switched off in Task Manager stays off.
+
+`list` and `approve` bring the data over too, unless an agent is running. Then they ask the user to
+quit it first.
+
+Going back to the old app means moving the files back by hand: the old version does not look in the
+new folder.
+
+The logo is drawn by `tools/icon/make_icon.py`. Still to check on a real PC: an upgrade with approved
+hotkeys, and the tray icon on light and dark taskbars at 100% and 150% scaling.
 
 ## Known limits
 
@@ -129,6 +141,6 @@ Check the new one on light and dark taskbars at 100% and 150% scaling.
 - Multi-monitor moves have been run on one display only.
 - `work-environment.json` rearranges windows that are already open. That is intended, but can
   surprise people.
-- `hotkeyai import` and `hotkeyai logs` are stubs.
+- `thirdkey import` and `thirdkey logs` are stubs.
 - Saving clipboard text to a file is not supported. If added, it must ask before overwriting and
   must never write to the automations folder, or a plan could rewrite itself past approval.
