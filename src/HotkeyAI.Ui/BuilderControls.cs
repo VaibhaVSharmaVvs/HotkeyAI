@@ -50,7 +50,7 @@ internal sealed class NumberStepper : StackPanel
             Width = 64,
             TextAlignment = TextAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-        }, Palette.Faint, Palette.Surface);
+        });
 
         AutomationProperties.SetName(box, boxName);
 
@@ -69,7 +69,7 @@ internal sealed class NumberStepper : StackPanel
             {
                 Text = unit,
                 Foreground = Palette.Muted,
-                FontSize = 12.5,
+                FontSize = Fluent.Type.Body,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(10, 0, 0, 0),
             });
@@ -117,7 +117,7 @@ internal sealed class NumberStepper : StackPanel
     internal TextBox Box => box;
 
     /// <summary>Show the box's border as in error, or back at rest.</summary>
-    internal void SetError(bool error) => box.BorderBrush = error ? Palette.Danger : Palette.Faint;
+    internal void SetError(bool error) => box.BorderBrush = error ? Palette.Danger : Fluent.InputStroke;
 
     /// <summary>Replace the value without raising <see cref="Changed"/>.</summary>
     internal void SetText(string text)
@@ -197,7 +197,7 @@ internal sealed class Segmented : Border
                 Content = choice.Label,
                 GroupName = group,
                 IsChecked = string.Equals(choice.Value, value, StringComparison.Ordinal),
-                FontSize = 12.5,
+                FontSize = Fluent.Type.Body,
                 Padding = new Thickness(12, 6, 12, 6),
                 Cursor = Cursors.Hand,
                 Template = OptionTemplate(),
@@ -216,7 +216,7 @@ internal sealed class Segmented : Border
         }
 
         Background = Palette.Selection;
-        BorderBrush = Palette.Faint;
+        BorderBrush = Palette.Edge;
         BorderThickness = new Thickness(1);
         CornerRadius = new CornerRadius(6);
         Padding = new Thickness(2);
@@ -292,7 +292,7 @@ internal sealed class Segmented : Border
 
         var on = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
         on.Setters.Add(new Setter(Border.BackgroundProperty, Palette.Accent, "bg"));
-        on.Setters.Add(new Setter(Control.ForegroundProperty, Palette.Surface));
+        on.Setters.Add(new Setter(Control.ForegroundProperty, Palette.OnAccent));
         template.Triggers.Add(on);
 
         var hover = new MultiTrigger();
@@ -318,7 +318,7 @@ internal sealed class StepBadge : Border
     {
         number = new TextBlock
         {
-            FontSize = 11,
+            FontSize = Fluent.Type.Caption,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -344,12 +344,12 @@ internal sealed class StepBadge : Border
     internal void SetError(bool error)
     {
         Background = Palette.Selection;
-        BorderBrush = error ? Palette.Danger : Palette.Edge;
-        number.Foreground = error ? Palette.Danger : Palette.Accent;
+        BorderBrush = error ? Palette.Danger : Brushes.Transparent;
+        number.Foreground = error ? Palette.Danger : Palette.Text;
     }
 }
 
-/// <summary>Whether the engine can confirm a step worked: "✓ Verified", "Unverified", or nothing.</summary>
+/// <summary>Whether the engine can confirm a step worked: "✓ Checked", "Can't be checked", or nothing.</summary>
 internal sealed class VerifyBadge : StackPanel
 {
     private readonly TextBlock glyph;
@@ -358,28 +358,28 @@ internal sealed class VerifyBadge : StackPanel
     internal VerifyBadge()
     {
         Orientation = Orientation.Horizontal;
-        glyph = Fluent.Glyph(Fluent.Tick, 11, Palette.Accent);
-        text = new TextBlock { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+        glyph = Fluent.Glyph(Fluent.Tick, 12, Palette.Good);
+        text = new TextBlock { FontSize = Fluent.Type.Caption, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
         Children.Add(glyph);
         Children.Add(text);
         Show(StepCheck.NothingToCheck);
     }
 
     /// <summary>
-    /// Show a step's check. Cyan for what the machine confirms, per the palette rule: green is
-    /// reserved for the user's own "It works".
+    /// Show a step's check. Green for what the machine confirms; the user no longer marks
+    /// automations as working, so green means one thing.
     /// </summary>
     internal void Show(StepCheck check)
     {
         (string? code, string? label, Brush ink, string? tip) = check switch
         {
-            StepCheck.Verified => (Fluent.Tick, "Verified", Palette.Accent,
-                "The app checks this step worked."),
-            StepCheck.PartlyVerified => (Fluent.Tick, "Partly verified", Palette.Accent,
-                "The app checks part of this step. The rest runs unverified."),
-            StepCheck.Unverified => (Fluent.Info, "Unverified", Palette.Muted,
-                "The app can't confirm this step did anything. It will run, and the result is "
-                + "marked unverified. Use Test run to check it yourself."),
+            StepCheck.Verified => (Fluent.Tick, "Checked", Palette.Good,
+                "After this step runs, the app checks that it worked."),
+            StepCheck.PartlyVerified => (Fluent.Tick, "Partly checked", Palette.Good,
+                "The app checks part of this step after it runs, but not all of it."),
+            StepCheck.Unverified => (Fluent.Info, "Can't be checked", Palette.Muted,
+                "The app runs this step but can't tell whether it worked — there is nothing it "
+                + "can look at afterwards. Use Test run to see for yourself."),
             _ => ((string?)null, (string?)null, (Brush)Palette.Muted, (string?)null),
         };
 

@@ -344,7 +344,7 @@ internal sealed class DashboardHost(
             a.FileName,
             a.Plan?.Name is { Length: > 0 } name ? name : a.FileName,
             a.Plan is { } plan ? PlanRenderer.DescribeTrigger(plan.Trigger) : "—",
-            a.Blocker ?? "live",
+            StateOf(a),
             a.IsEnabled,
             a.IsRunnable,
             a.Status != ApprovalStatus.Approved && a.Validation.IsValid && a.Plan is not null,
@@ -773,7 +773,12 @@ internal sealed class DashboardHost(
             return Refused(null, "hotkey", availability.Message);
         }
 
-        if (store.SaveFromBuilderAndApprove(AgentPaths.Automations, fileName, json, replacing) is { } why)
+        if (replacing && string.IsNullOrEmpty(draft.Revision))
+        {
+            return Refused(null, null, $"Open {fileName} again from the list before saving it.");
+        }
+
+        if (store.SaveFromBuilderAndApprove(AgentPaths.Automations, fileName, json, replacing, draft.Revision) is { } why)
         {
             return Refused(null, null, why);
         }
@@ -793,7 +798,7 @@ internal sealed class DashboardHost(
     /// <remarks>
     /// Only approved ones. Saving from the builder approves what it saves, so opening a dropped,
     /// never-reviewed file here and pressing Save would turn the builder into a way around
-    /// trust-on-first-use — the risk the direction doc names. A plan has to pass the ordinary
+    /// trust-on-first-use — the risk PLAN.md control 4 guards against. A plan has to pass the ordinary
     /// approval once before the builder will touch it.
     /// </remarks>
     public DraftLoadResult LoadDraft(string fileName)
@@ -841,7 +846,8 @@ internal sealed class DashboardHost(
                 steps,
                 draft.ExtraVariables.Count == 0
                     ? null
-                    : JsonSerializer.Serialize(draft.ExtraVariables, DslJson.Options)),
+                    : JsonSerializer.Serialize(draft.ExtraVariables, DslJson.Options),
+                automation.ContentHash),
             null,
             steps.Count(s => s.IsAdvanced));
     }
@@ -967,16 +973,48 @@ internal sealed class DashboardHost(
             _ => run.When.ToString("d MMM", CultureInfo.InvariantCulture),
         };
 
-        // Unverified is called out rather than folded into "ok", because an automation that
-        // reports success while doing nothing is the failure this product is most prone to.
-        var outcome = run switch
+        // Unchecked steps are still called out rather than folded into "ran", because an
+        // automation that reports success while doing nothing is the failure this product is most
+        // prone to — but in words, not as "unverified".
+        return run switch
         {
-            { Succeeded: false } => "failed",
-            { Unverified: > 0 } => $"ran, {run.Unverified} unverified",
-            _ => "ran",
+            { Succeeded: false } => $"Didn't finish · {when}",
+            // No count: the run counts actions, and a wait is one, while the builder says a wait
+            // has nothing to check. A number here would disagree with the preview.
+            { Unverified: > 0 } => $"Ran {when} · some steps couldn't be checked",
+            _ => $"Ran {when}",
         };
+    }
 
-        return $"last run {when} — {outcome}";
+    /// <summary>
+    /// Why an automation is or is not running, for the dashboard row.
+    /// </summary>
+    /// <remarks>
+    /// Deliberately not <see cref="StoredAutomation.Blocker"/>, which the CLI and the agent log
+    /// share and which can stay terse and technical ("invalid — 2 problem(s)"). The row is read
+    /// by someone who built this in a form and has never seen the plan.
+    /// </remarks>
+    private static string StateOf(StoredAutomation a)
+    {
+        if (!a.IsEnabled)
+        {
+            return "Off";
+        }
+
+        if (!a.Validation.IsValid || a.Plan is null)
+        {
+            var n = a.Validation.Errors.Count;
+            return n <= 1
+                ? "Something in it needs fixing before it can run"
+                : $"{n} things in it need fixing before it can run";
+        }
+
+        return a.Status switch
+        {
+            ApprovalStatus.New => "Needs review before it can run",
+            ApprovalStatus.Changed => "Changed outside the app — review it before it runs again",
+            _ => "Ready",
+        };
     }
 
     private static string Problems(StoredAutomation automation) =>

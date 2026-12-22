@@ -22,11 +22,11 @@ internal sealed class ConfirmWindow : OverlayWindow
 
         // A warning glyph, in the danger colour. This prompt only ever appears because something
         // is about to be killed, and the colour says so before the sentence is read.
-        var head = new Grid { Margin = new Thickness(20, 20, 20, 16) };
+        var head = new Grid { Margin = new Thickness(24, 22, 24, 22) };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        var warning = Fluent.Glyph(Fluent.Alert, 20, Palette.Danger);
+        var warning = Fluent.Glyph(Fluent.Alert, 20, Palette.Warning);
         warning.VerticalAlignment = VerticalAlignment.Top;
         warning.Margin = new Thickness(0, 1, 14, 0);
         Grid.SetColumn(warning, 0);
@@ -36,7 +36,7 @@ internal sealed class ConfirmWindow : OverlayWindow
         {
             Text = message,
             Foreground = Palette.Text,
-            FontSize = 15,
+            FontSize = Fluent.Type.Body,
             TextWrapping = TextWrapping.Wrap,
         };
 
@@ -60,7 +60,7 @@ internal sealed class ConfirmWindow : OverlayWindow
         // Hints on the left, buttons on the right, on one line. The keys are the fast path and
         // deserve to be visible; deliberately not baked into the button labels, where "Continue
         // (Y)" reads as part of the action.
-        var footer = new Grid { Margin = new Thickness(20, 0, 20, 18) };
+        var footer = new Grid { Margin = new Thickness(24, 16, 24, 16) };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -74,7 +74,16 @@ internal sealed class ConfirmWindow : OverlayWindow
 
         Grid.SetColumn(buttons, 1);
         footer.Children.Add(buttons);
-        layout.Children.Add(footer);
+
+        // The footer band, as WinUI's ContentDialog draws it.
+        layout.Children.Add(new Border
+        {
+            Background = Palette.Surface,
+            BorderBrush = Palette.CardStroke,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            CornerRadius = new CornerRadius(0, 0, 8, 8),
+            Child = footer,
+        });
 
         Card.Child = layout;
 
@@ -114,25 +123,15 @@ internal sealed class ConfirmWindow : OverlayWindow
     }
 
     /// <remarks>
-    /// Not <c>Fluent.Primary</c> for the confirming button, deliberately. A filled accent button
-    /// is the visual default of a dialog, and nothing in this one may look like a default — the
-    /// whole point is that a reflex dismissal declines.
+    /// Standard buttons for both, never <c>Fluent.Primary</c>. A filled accent button is the visual
+    /// default of a dialog, and nothing in this one may look like a default — the whole point is
+    /// that a reflex dismissal declines.
     /// </remarks>
     private static Button Button(string text, Brush foreground, Action onClick)
     {
-        var button = new Button
-        {
-            Content = new TextBlock { Text = text, FontSize = 12.5 },
-            Foreground = foreground,
-            Padding = new Thickness(16, 7, 16, 7),
-            Margin = new Thickness(8, 0, 0, 0),
-            Cursor = Cursors.Hand,
-            Template = Fluent.OutlineButtonTemplate(foreground),
-        };
-
-        System.Windows.Automation.AutomationProperties.SetName(button, text);
-
-        button.Click += (_, _) => onClick();
+        var button = Fluent.TextButton(text, onClick, foreground);
+        button.Margin = new Thickness(8, 0, 0, 0);
+        button.MinWidth = 96;
         return button;
     }
 }

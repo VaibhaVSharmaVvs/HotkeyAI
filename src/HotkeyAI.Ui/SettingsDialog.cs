@@ -36,22 +36,22 @@ internal static class SettingsDialog
         window.SizeToContent = SizeToContent.Height;
         window.ResizeMode = ResizeMode.NoResize;
 
-        var layout = new StackPanel { Margin = new Thickness(22) };
+        var layout = new StackPanel { Margin = new Thickness(24) };
         layout.Children.Add(Fluent.Heading("Settings"));
 
         layout.Children.Add(new TextBlock
         {
             Text = "Builder",
-            FontSize = 13,
-            FontWeight = FontWeights.Medium,
-            Foreground = Palette.Soft,
-            Margin = new Thickness(0, 16, 0, 8),
+            FontSize = Fluent.Type.Body,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Palette.Text,
+            Margin = new Thickness(0, 20, 0, 8),
         });
 
         layout.Children.Add(new TextBlock
         {
             Text = "Maximum steps per automation",
-            FontSize = 12.5,
+            FontSize = Fluent.Type.Body,
             Foreground = Palette.Text,
             Margin = new Thickness(0, 0, 0, 8),
         });
@@ -118,7 +118,7 @@ internal static class SettingsDialog
         stepper.Changed += Apply;
         stepper.Left += () => Apply(stepper.Text);
 
-        var close = Fluent.IconButton(Fluent.Cross, "Close", window.Close);
+        var close = Fluent.TextButton("Close", window.Close);
         close.IsCancel = true;
         layout.Children.Add(Fluent.Buttons(close));
 

@@ -8,8 +8,7 @@ namespace HotkeyAI.Core.Catalog;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Only actions the engine can do today are here — the ✅ rows of
-/// <c>docs/direction-user-first.md</c> §4.1, plus <c>wait</c> for multi-step sequences. Entries
+/// Only actions the engine can do today are here, plus <c>wait</c> for multi-step sequences. Entries
 /// that need a new primitive (wallpaper, <c>open_url</c>, lock) arrive with that primitive.
 /// </para>
 /// <para>

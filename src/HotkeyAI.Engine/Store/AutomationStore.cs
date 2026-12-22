@@ -171,7 +171,7 @@ public sealed class AutomationStore(
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Save-is-approval, builder path only</b> (<c>docs/direction-user-first.md</c> §5). The user
+    /// <b>Save-is-approval, builder path only</b> (<c>PLAN.md</c> control 4). The user
     /// has just built and read this automation in the app's own form, with its preview beside it,
     /// so signing it on save is honest; asking them to approve their own form a second time would
     /// train exactly the click-through that makes the approval prompt worthless. This is a change
@@ -197,10 +197,23 @@ public sealed class AutomationStore(
     /// refuses the other case, so an edit cannot silently create a file and a new automation
     /// cannot silently overwrite one.
     /// </param>
+    /// <param name="expectedHash">
+    /// Required when replacing: the <see cref="HashOf"/> of the file as it was when the builder
+    /// opened it (<see cref="StoredAutomation.ContentHash"/>). If the file on disk no longer has
+    /// that hash — edited by hand, by another tool, or by a second builder window while this one
+    /// was open — nothing is written. Overwriting it would silently throw that change away, and
+    /// approve the builder's version over a change the user never saw. Ignored when creating.
+    /// </param>
     /// <returns>Null on success, or why nothing was saved.</returns>
     public string? SaveFromBuilderAndApprove(
-        string directory, string fileName, string content, bool replaceExisting)
+        string directory, string fileName, string content, bool replaceExisting, string? expectedHash = null)
     {
+        if (replaceExisting && string.IsNullOrEmpty(expectedHash))
+        {
+            throw new ArgumentException(
+                "Replacing an automation needs the hash it had when it was opened.", nameof(expectedHash));
+        }
+
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(content);
 
@@ -233,8 +246,35 @@ public sealed class AutomationStore(
 
         try
         {
-            Directory.CreateDirectory(directory);
-            File.WriteAllText(path, written);
+            if (replaceExisting)
+            {
+                // Check and write under one exclusive handle, so nothing can change the file
+                // between reading it and overwriting it.
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                string current;
+
+                using (var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true))
+                {
+                    current = reader.ReadToEnd();
+                }
+
+                if (!string.Equals(HashOf(current), expectedHash, StringComparison.Ordinal))
+                {
+                    return $"{fileName} was changed outside the builder after you opened it. Nothing was "
+                        + "saved, so that change is kept. Go back and open it again to see it, then "
+                        + "make your edits on top of it.";
+                }
+
+                stream.SetLength(0);
+
+                using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                writer.Write(written);
+            }
+            else
+            {
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(path, written);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

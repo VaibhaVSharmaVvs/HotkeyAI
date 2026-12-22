@@ -191,7 +191,7 @@ public sealed class CorpusTests
     [Fact]
     public void TheCorpusIsBigEnoughToBeWorthHaving()
     {
-        // PLAN.md asks for 40 to 60. The lower bound is the point: a handful of plans cannot
+        // docs/decisions.md asks for 40 to 60. The lower bound is the point: a handful of plans cannot
         // cover the combinations, and the upper bound keeps it readable by a person.
         var count = RepoPaths.CorpusFiles().Count();
 

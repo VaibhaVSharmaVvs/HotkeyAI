@@ -7,8 +7,7 @@ namespace HotkeyAI.Core.Catalog;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Counts <b>user steps</b> in the form, not compiled primitives (<c>docs/direction-user-first.md</c>
-/// §3.1). It is a builder preference: it never decides whether an existing automation runs, and an
+/// Counts <b>user steps</b> in the form, not compiled primitives (<c>docs/decisions.md</c>). It is a builder preference: it never decides whether an existing automation runs, and an
 /// automation already over the limit stays editable — the builder only refuses to grow it. The
 /// engine's own caps (200 primitives, 120 seconds) are separate, fixed, and enforced regardless.
 /// </para>

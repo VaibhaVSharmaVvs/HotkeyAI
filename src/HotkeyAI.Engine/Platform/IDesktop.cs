@@ -224,8 +224,8 @@ public interface IPrompts
     ValueTask NotifyAsync(string message, NotifyLevel level, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Confirm a destructive action. Safety control 5 — <c>terminate_process</c> prompts the
-    /// first time an automation uses it.
+    /// Confirm a destructive action. Safety control 5 — <c>terminate_process</c> prompts
+    /// every run.
     /// </summary>
     ValueTask<bool> ConfirmAsync(string message, CancellationToken cancellationToken);
 }

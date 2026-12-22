@@ -42,32 +42,31 @@ public abstract class OverlayWindow : Window
         ShowInTaskbar = false;
         Topmost = true;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        FontFamily = new FontFamily("Segoe UI");
+
+        // The theme is re-read here when no dashboard is open, so an overlay raised by a hotkey
+        // follows a light/dark change without waiting for a restart.
+        DashboardWindow.SyncThemeIfIdle();
+
+        FontFamily = Fluent.UiFont;
+        FontSize = Fluent.Type.Body;
+        Foreground = Palette.Text;
         SnapsToDevicePixels = true;
 
         // Captured before the window exists, so it is genuinely the window the user was in.
         previousForeground = ForegroundWindow.Current();
 
-        // Deeper radius and a heavier shadow than a dialog gets. An overlay has no title bar and
-        // no frame, so the shadow is the only thing telling the eye it floats above the window
-        // behind it — and being obviously in front is how it earns the second of attention it is
-        // about to take.
+        // A Windows 11 flyout: 8px corners, the flyout fill, a hairline and the soft, wide shadow
+        // the shell gives its own popups. An overlay has no title bar, so the shadow is what says
+        // it floats above the window behind it.
         Card = new Border
         {
-            Background = Palette.Surface,
-            BorderBrush = Palette.Edge,
+            Background = Palette.Flyout,
+            BorderBrush = Palette.CardStroke,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
+            CornerRadius = new CornerRadius(8),
             Padding = new Thickness(0),
-            Effect = new DropShadowEffect
-            {
-                BlurRadius = 40,
-                ShadowDepth = 10,
-                Direction = 270,
-                Opacity = 0.6,
-                Color = Colors.Black,
-            },
-            Margin = new Thickness(24),
+            Effect = Fluent.FlyoutShadow(16),
+            Margin = new Thickness(32),
         };
 
         Content = Card;
@@ -282,130 +281,5 @@ public abstract class OverlayWindow : Window
                 window.Closed -= Done;
             }
         }
-    }
-}
-
-/// <summary>
-/// The colour scheme, in one place so every window matches.
-/// </summary>
-/// <remarks>
-/// Deep space charcoal, cool structural slate, electric cyan glow — 60/30/10. Most of the screen
-/// is a neutral near-black that keeps a bright vector mark legible without competing with it;
-/// cards and inputs sit one slate step above it; and cyan is spent only on the things that are
-/// live or actionable.
-/// <para>
-/// One hue family across the surfaces, shifting lightness only, so stacking reads as depth rather
-/// than as different materials. Text runs to four levels because two is not a hierarchy.
-/// </para>
-/// <para>
-/// Three values are additions rather than substitutions, and each is here for a functional
-/// reason: <see cref="Edge"/>, because the specified slate is a two-percent step against a card
-/// and an invisible border is not a border; <see cref="Soft"/>, to fill the gap between primary
-/// and muted text; and the three semantic colours, which no accent can carry — cyan cannot also
-/// mean "broken". They are drawn from the same family so they read as belonging.
-/// </para>
-/// </remarks>
-internal static class Palette
-{
-    // ---- 60%: deep space charcoal ----
-
-    /// <summary>The application background and main layout canvas.</summary>
-    public static SolidColorBrush Surface { get; } = Frozen(0xFF, 0x0B, 0x0E, 0x14);
-
-    /// <summary>Window frames, and the card a row sits on.</summary>
-    public static SolidColorBrush Raised { get; } = Frozen(0xFF, 0x16, 0x1B, 0x22);
-
-    // ---- 30%: cool structural slate ----
-
-    /// <summary>The same card under the pointer.</summary>
-    public static SolidColorBrush RaisedHover { get; } = Frozen(0xFF, 0x21, 0x26, 0x2D);
-
-    /// <summary>Input fields, keycaps, secondary button fills, a selected row.</summary>
-    public static SolidColorBrush Selection { get; } = Frozen(0xFF, 0x21, 0x26, 0x2D);
-
-    /// <summary>
-    /// A boundary that should be findable but never the first thing seen.
-    /// </summary>
-    /// <remarks>
-    /// One step above the specified slate. #21262D is the card fill, and a border in the same
-    /// value as the surface it edges cannot be seen at all.
-    /// </remarks>
-    public static SolidColorBrush Edge { get; } = Frozen(0xFF, 0x30, 0x36, 0x3D);
-
-    // ---- text: four levels ----
-
-    /// <summary>Primary.</summary>
-    public static SolidColorBrush Text { get; } = Frozen(0xFF, 0xF0, 0xF6, 0xFC);
-
-    /// <summary>Secondary: supporting text still meant to be read.</summary>
-    public static SolidColorBrush Soft { get; } = Frozen(0xFF, 0xC9, 0xD1, 0xD9);
-
-    /// <summary>Tertiary: metadata, hints, counts.</summary>
-    public static SolidColorBrush Muted { get; } = Frozen(0xFF, 0x8B, 0x94, 0x9E);
-
-    /// <summary>Disabled: present, but not offering anything.</summary>
-    public static SolidColorBrush Faint { get; } = Frozen(0xFF, 0x6E, 0x76, 0x81);
-
-    // ---- 10%: electric cyan glow ----
-
-    /// <summary>
-    /// The accent: live keycaps, toggles, primary actions, execution indicators.
-    /// </summary>
-    /// <remarks>
-    /// The deeper of the two cyans, because this one also has near-black text sitting on it in
-    /// filled buttons and the brighter value pushes that toward glare.
-    /// </remarks>
-    public static SolidColorBrush Accent { get; } = Frozen(0xFF, 0x00, 0xD2, 0xFF);
-
-    /// <summary>The brighter cyan, for the glow itself rather than for a surface.</summary>
-    public static SolidColorBrush Glow { get; } = Frozen(0xFF, 0x00, 0xF2, 0xFE);
-
-    /// <summary>
-    /// Your verdict that an automation does what you meant.
-    /// </summary>
-    /// <remarks>
-    /// Green rather than cyan, and the distinction is worth keeping: cyan is what the machine
-    /// reports — live, running, actionable — and green is what <em>you</em> concluded. Painting
-    /// both the same colour would merge a fact with an opinion.
-    /// </remarks>
-    public static SolidColorBrush Good { get; } = Frozen(0xFF, 0x3F, 0xB9, 0x50);
-
-    /// <summary>
-    /// On, but not running.
-    /// </summary>
-    /// <remarks>
-    /// Its own colour rather than cyan or red, because it is neither. An automation switched on
-    /// whose chord another application already holds is the failure this product is most prone
-    /// to hiding: the user turned it on, the switch says on, and the key does nothing. Painting
-    /// that cyan would make the dashboard lie in exactly the place it is meant to be trusted.
-    /// </remarks>
-    public static SolidColorBrush Warning { get; } = Frozen(0xFF, 0xD2, 0x99, 0x22);
-
-    /// <summary>Off, failed, or about to destroy something.</summary>
-    public static SolidColorBrush Danger { get; } = Frozen(0xFF, 0xF8, 0x51, 0x49);
-
-    /// <summary>
-    /// The glow of a backlight bleeding out from under a keycap.
-    /// </summary>
-    /// <remarks>
-    /// Used behind a status dot so it reads as lit rather than painted, which is the one place
-    /// this interface is allowed to look like the hardware it drives.
-    /// </remarks>
-    public static SolidColorBrush Backlight(SolidColorBrush of, double strength = 0.30)
-    {
-        ArgumentNullException.ThrowIfNull(of);
-
-        var brush = new SolidColorBrush(Color.FromArgb(
-            (byte)(strength * 255), of.Color.R, of.Color.G, of.Color.B));
-
-        brush.Freeze();
-        return brush;
-    }
-
-    private static SolidColorBrush Frozen(byte a, byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromArgb(a, r, g, b));
-        brush.Freeze();
-        return brush;
     }
 }

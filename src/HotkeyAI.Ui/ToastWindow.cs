@@ -32,46 +32,32 @@ internal sealed class ToastWindow : Window
         ShowInTaskbar = false;
         Topmost = true;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        FontFamily = new FontFamily("Segoe UI");
+        DashboardWindow.SyncThemeIfIdle();
+        FontFamily = Fluent.UiFont;
 
         // The whole point of this window: appearing without stealing the foreground.
         ShowActivated = false;
         Focusable = false;
         IsHitTestVisible = false;
 
-        // Warning was the accent blue, which is the colour this app uses for "normal". Now that
-        // the palette has a real amber, a warning looks like one.
+        // A glyph that differs in shape as well as colour, because colour alone is not a
+        // difference everyone can see.
         var (accent, glyph) = level switch
         {
             NotifyLevel.Error => (Palette.Danger, Fluent.Error),
             NotifyLevel.Warning => (Palette.Warning, Fluent.Alert),
-            _ => (Palette.Accent, Fluent.Info),
+            _ => (Palette.AccentText, Fluent.Info),
         };
 
-        var stripe = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 0, 12, 0),
-        };
-
-        stripe.Children.Add(new Border
-        {
-            Width = 3,
-            Background = accent,
-            CornerRadius = new CornerRadius(2),
-            Margin = new Thickness(0, 0, 11, 0),
-        });
-
-        // A glyph as well as the stripe. A three-pixel bar of colour is the whole difference
-        // between "done" and "that failed", and colour alone is not a difference everyone can see.
-        stripe.Children.Add(Fluent.Glyph(glyph, 15, accent));
+        var stripe = Fluent.Glyph(glyph, 16, accent);
+        stripe.VerticalAlignment = VerticalAlignment.Top;
+        stripe.Margin = new Thickness(0, 2, 12, 0);
 
         var text = new TextBlock
         {
             Text = message,
             Foreground = Palette.Text,
-            FontSize = 13,
+            FontSize = Fluent.Type.Body,
             TextWrapping = TextWrapping.Wrap,
         };
 
@@ -90,21 +76,14 @@ internal sealed class ToastWindow : Window
 
         Content = new Border
         {
-            Background = Palette.Surface,
-            BorderBrush = Palette.Edge,
+            Background = Palette.Flyout,
+            BorderBrush = Palette.CardStroke,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(14, 12, 14, 12),
-            Margin = new Thickness(16),
+            Padding = new Thickness(16, 14, 16, 14),
+            Margin = new Thickness(24),
             Child = row,
-            Effect = new DropShadowEffect
-            {
-                BlurRadius = 20,
-                ShadowDepth = 4,
-                Direction = 270,
-                Opacity = 0.45,
-                Color = Colors.Black,
-            },
+            Effect = Fluent.FlyoutShadow(12),
         };
 
         // Placed on SizeChanged, not SourceInitialized. This window sits against the bottom edge,

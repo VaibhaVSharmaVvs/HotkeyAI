@@ -26,7 +26,7 @@ public interface IVersionStore
 /// Past versions of each plan, as plain files.
 /// </summary>
 /// <remarks>
-/// PLAN.md called for a SQLite version table. This is deliberately not that. What has to be
+/// The original plan called for a SQLite version table. This is deliberately not that. What has to be
 /// stored is a few dozen copies of a few kilobytes of JSON, keyed by name and ordered by time —
 /// which is what a directory is. SQLite would add a native dependency and a schema to migrate in
 /// exchange for querying nobody needs, and the data would stop being readable with the tools the

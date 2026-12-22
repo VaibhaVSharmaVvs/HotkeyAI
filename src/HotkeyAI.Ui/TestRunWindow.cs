@@ -14,11 +14,10 @@ namespace HotkeyAI.Ui;
 /// find out what the engine thought happened — by which point the desktop has moved on and the
 /// interesting moment has passed.
 /// <para>
-/// Two things make it worth building rather than telling people to read the log. Steps appear as
-/// they start, so a plan that hangs shows <em>which</em> action it is hanging on rather than
-/// simply stopping. And the run ends on the two questions that matter — did that do what you
-/// meant, and if not, what went wrong — so the verdict is recorded while the user still remembers
-/// what they just watched.
+/// Steps appear as they start, so an automation that hangs shows <em>which</em> step it is hanging
+/// on rather than simply stopping. The run ends on what the engine could confirm; whether it did
+/// what the user meant is theirs to judge by watching, and Repair on the row is where they say
+/// it did not. The app no longer asks them to tick a box saying it works.
 /// </para>
 /// <para>
 /// It is a real run against the real desktop, which is why it is gated on approval and why the
@@ -34,7 +33,7 @@ internal sealed class TestRunWindow : Window, IDisposable
     private readonly ScrollViewer scroller;
     private readonly TextBlock caption;
     private readonly Button stop;
-    private readonly StackPanel verdicts;
+    private readonly StackPanel done;
 
     private readonly CancellationTokenSource cancellation = new();
 
@@ -53,12 +52,10 @@ internal sealed class TestRunWindow : Window, IDisposable
         Width = 800;
         Height = 600;
         Icon = TrayIcon.WindowIcon();
-        Background = Palette.Surface;
-        Foreground = Palette.Text;
-        FontFamily = new FontFamily("Segoe UI");
+        Fluent.Chrome(this);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
-        var layout = new Grid { Margin = new Thickness(22) };
+        var layout = new Grid { Margin = new Thickness(24) };
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -70,7 +67,7 @@ internal sealed class TestRunWindow : Window, IDisposable
         {
             Text = "Starting…",
             Foreground = Palette.Muted,
-            FontSize = 12.5,
+            FontSize = Fluent.Type.Body,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 6, 0, 0),
         };
@@ -83,9 +80,6 @@ internal sealed class TestRunWindow : Window, IDisposable
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Background = Palette.Raised,
-            BorderBrush = Palette.Edge,
-            BorderThickness = new Thickness(1),
             Padding = new Thickness(10),
             Content = lines,
         };
@@ -93,38 +87,27 @@ internal sealed class TestRunWindow : Window, IDisposable
         scroller.Resources.Add(
             typeof(System.Windows.Controls.Primitives.ScrollBar), Fluent.SlimScrollBar());
 
-        Grid.SetRow(scroller, 1);
-        layout.Children.Add(scroller);
+        var card = Fluent.Card(scroller);
+        card.ClipToBounds = true;
+        Grid.SetRow(card, 1);
+        layout.Children.Add(card);
 
         stop = Fluent.IconButton(Fluent.Cross, "Stop", () => cancellation.Cancel(), Palette.Danger,
             "Stop the run. The panic key also works.");
 
-        // Hidden until the run ends. Asking "does this work?" while it is still running invites an
-        // answer to a question the user cannot have seen the end of.
-        verdicts = new StackPanel
+        // Shown once the run ends: the details are only complete then.
+        done = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Visibility = Visibility.Collapsed,
         };
 
-        verdicts.Children.Add(Fluent.IconButton(
-            Fluent.Document, "Copy transcript", CopyTranscript, null,
-            "Copy the log of this run"));
-
-        verdicts.Children.Add(Fluent.IconButton(
-            Fluent.Cross, "Not working", () => Judge(HealthState.NotWorking), Palette.Danger,
-            "Record that this did not do what you meant"));
-
-        // The affirmative is the filled one here, and it is the only place in the app where
-        // "it works" is a primary action — because you have just watched it, which is the one
-        // moment that verdict is worth anything.
-        verdicts.Children.Add(
-            Fluent.Primary("It works", Fluent.Tick, () => Judge(HealthState.Works)));
+        done.Children.Add(Fluent.TextButton("Copy details", CopyTranscript));
 
         var buttons = Fluent.Buttons(
-            Fluent.IconButton(Fluent.Back, "Close", Close),
-            verdicts,
-            stop);
+            done,
+            stop,
+            Fluent.TextButton("Close", Close));
 
         Grid.SetRow(buttons, 2);
         layout.Children.Add(buttons);
@@ -139,9 +122,6 @@ internal sealed class TestRunWindow : Window, IDisposable
             closing = true;
             cancellation.Cancel();
         };
-
-        SourceInitialized += (_, _) => HotkeyAI.Windows.WindowTheme.UseDarkTitleBar(
-            new System.Windows.Interop.WindowInteropHelper(this).Handle);
     }
 
     /// <summary>
@@ -157,8 +137,7 @@ internal sealed class TestRunWindow : Window, IDisposable
     /// <summary>
     /// Run an automation in front of the user.
     /// </summary>
-    /// <returns>True if they recorded a verdict, so the caller knows to refresh.</returns>
-    internal static bool Show(Window owner, IDashboardHost host, DashboardEntry entry)
+    internal static void Show(Window owner, IDashboardHost host, DashboardEntry entry)
     {
         var window = new TestRunWindow(host, entry) { Owner = owner };
         window.Closed += (_, _) => window.Dispose();
@@ -168,7 +147,7 @@ internal sealed class TestRunWindow : Window, IDisposable
         // on screen yet, and its opening lines would be lost.
         window.Loaded += (_, _) => window.Begin();
 
-        return window.ShowDialog() == true;
+        window.ShowDialog();
     }
 
     private async void Begin()
@@ -221,7 +200,7 @@ internal sealed class TestRunWindow : Window, IDisposable
         // reachable: Progress posts each step to this thread, while the await that calls Finish
         // posts separately, so the last caption can land after the summary and overwrite it. The
         // first live run showed exactly that — a finished automation still claiming to be running
-        // its last action, with the verdict buttons already up next to it.
+        // its last action after the summary was up.
         if (finished && step.Mood == StepMood.Running)
         {
             return;
@@ -242,8 +221,8 @@ internal sealed class TestRunWindow : Window, IDisposable
         {
             Text = step.Time,
             Foreground = Palette.Muted,
-            FontFamily = new FontFamily("Consolas"),
-            FontSize = 12,
+            FontFamily = Fluent.MonoFont,
+            FontSize = Fluent.Type.Caption,
             Margin = new Thickness(0, 0, 10, 0),
         };
 
@@ -254,8 +233,8 @@ internal sealed class TestRunWindow : Window, IDisposable
         {
             Text = step.Text,
             Foreground = Ink(step.Mood),
-            FontFamily = new FontFamily("Consolas"),
-            FontSize = 12,
+            FontFamily = Fluent.MonoFont,
+            FontSize = Fluent.Type.Caption,
             TextWrapping = TextWrapping.Wrap,
         };
 
@@ -277,7 +256,7 @@ internal sealed class TestRunWindow : Window, IDisposable
         transcript = result.Transcript;
 
         stop.Visibility = Visibility.Collapsed;
-        verdicts.Visibility = Visibility.Visible;
+        done.Visibility = Visibility.Visible;
 
         if (cancellation.IsCancellationRequested)
         {
@@ -295,30 +274,16 @@ internal sealed class TestRunWindow : Window, IDisposable
             // action reports success and nothing actually happened. The engine cannot tell, so
             // the person watching has to.
             caption.Text = result.Unverified == 1
-                ? "Finished, but one action ran unverified — nothing confirmed it did anything. "
-                  + "Did it do what you meant?"
-                : $"Finished, but {result.Unverified} actions ran unverified — nothing confirmed "
-                  + "they did anything. Did it do what you meant?";
+                ? "Finished. One step couldn't be checked, so watch that it did what you meant."
+                : $"Finished. {result.Unverified} steps couldn't be checked, so watch that they "
+                  + "did what you meant.";
             caption.Foreground = Palette.Text;
         }
         else
         {
-            caption.Text = "Finished, and every step was verified. Did it do what you meant?";
-            caption.Foreground = Palette.Accent;
+            caption.Text = "Finished, and every step was checked.";
+            caption.Foreground = Palette.Good;
         }
-    }
-
-    /// <summary>Record the verdict and close, so the answer is given once and in one place.</summary>
-    private void Judge(HealthState state)
-    {
-        if (!finished)
-        {
-            return;
-        }
-
-        host.SetHealth(entry.FileName, state, null);
-        DialogResult = true;
-        Close();
     }
 
     private void CopyTranscript()
@@ -331,7 +296,7 @@ internal sealed class TestRunWindow : Window, IDisposable
         try
         {
             Clipboard.SetText(transcript);
-            caption.Text = "Transcript copied.";
+            caption.Text = "Details copied.";
         }
         catch (System.Runtime.InteropServices.ExternalException)
         {

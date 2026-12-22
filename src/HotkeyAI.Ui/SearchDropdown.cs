@@ -81,7 +81,7 @@ internal sealed class SearchDropdown : Border
         {
             Text = placeholder,
             Foreground = Palette.Muted,
-            FontSize = 13,
+            FontSize = Fluent.Type.Body,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -104,7 +104,7 @@ internal sealed class SearchDropdown : Border
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Cursor = Cursors.Hand,
             Template = FieldTemplate(),
-            BorderBrush = Palette.Faint,
+            BorderBrush = Fluent.ElevationStroke(),
         };
 
         fieldButton.Click += (_, _) => Toggle();
@@ -136,7 +136,7 @@ internal sealed class SearchDropdown : Border
         noMatchText = new TextBlock
         {
             Foreground = Palette.Muted,
-            FontSize = 12.5,
+            FontSize = Fluent.Type.Body,
             TextWrapping = TextWrapping.Wrap,
         };
 
@@ -157,7 +157,7 @@ internal sealed class SearchDropdown : Border
         count = new TextBlock
         {
             Foreground = Palette.Muted,
-            FontSize = 11,
+            FontSize = Fluent.Type.Caption,
             VerticalAlignment = VerticalAlignment.Center,
         };
 
@@ -184,8 +184,12 @@ internal sealed class SearchDropdown : Border
         stack.Children.Add(footer);
 
         var card = Fluent.Card(stack);
-        card.Background = Palette.Raised;
-        card.BorderBrush = Palette.Muted;
+        // A Windows 11 flyout: the flyout fill, a hairline, a soft shadow. The margin is room for
+        // the shadow inside the transparent popup, and the offsets below take it back out.
+        card.Background = Palette.Flyout;
+        card.BorderBrush = Palette.CardStroke;
+        card.Margin = new Thickness(12);
+        card.Effect = Fluent.FlyoutShadow(12);
         card.PreviewKeyDown += OnPopupKey;
 
         popup = new Popup
@@ -195,7 +199,8 @@ internal sealed class SearchDropdown : Border
             StaysOpen = false,
             AllowsTransparency = true,
             PopupAnimation = PopupAnimation.Fade,
-            VerticalOffset = 4,
+            VerticalOffset = -8,
+            HorizontalOffset = -12,
             Child = card,
         };
 
@@ -254,7 +259,7 @@ internal sealed class SearchDropdown : Border
         items.FirstOrDefault(i => string.Equals(i.Value, selected, StringComparison.Ordinal))?.Title;
 
     /// <summary>Show the field's border as in error, or back at rest.</summary>
-    internal void SetError(bool error) => fieldButton.BorderBrush = error ? Palette.Danger : Palette.Faint;
+    internal void SetError(bool error) => fieldButton.BorderBrush = error ? Palette.Danger : Fluent.ElevationStroke();
 
     /// <summary>Open the popup with the search box focused.</summary>
     internal void Open()
@@ -497,7 +502,7 @@ internal sealed class SearchDropdown : Border
             {
                 Text = heading,
                 Foreground = Palette.Muted,
-                FontSize = 11.5,
+                FontSize = Fluent.Type.Caption,
                 FontWeight = FontWeights.SemiBold,
                 Margin = new Thickness(4, 6, 4, 0),
             },
@@ -528,7 +533,7 @@ internal sealed class SearchDropdown : Border
             var note = new TextBlock
             {
                 Text = right,
-                FontSize = 11,
+                FontSize = Fluent.Type.Caption,
                 Foreground = item.Note is not null ? item.NoteInk ?? Palette.Muted : Palette.Muted,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(10, 0, 0, 0),
@@ -569,8 +574,8 @@ internal sealed class SearchDropdown : Border
     private static ControlTemplate FieldTemplate()
     {
         var border = new FrameworkElementFactory(typeof(Border), "shell");
-        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
-        border.SetValue(Border.BackgroundProperty, Palette.Surface);
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+        border.SetValue(Border.BackgroundProperty, Palette.Field);
         border.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding(nameof(Control.BorderBrush))
         {
             RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent,
@@ -588,7 +593,7 @@ internal sealed class SearchDropdown : Border
         var template = new ControlTemplate(typeof(ButtonBase)) { VisualTree = border };
 
         var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-        hover.Setters.Add(new Setter(Border.BackgroundProperty, Palette.Raised, "shell"));
+        hover.Setters.Add(new Setter(Border.BackgroundProperty, Palette.FieldHover, "shell"));
         template.Triggers.Add(hover);
 
         var focused = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
@@ -617,30 +622,7 @@ internal sealed class SearchDropdown : Border
         return style;
     }
 
-    /// <summary>The picker overlay's row: selection is a fill and an accent outline.</summary>
-    private static ControlTemplate RowTemplate()
-    {
-        var border = new FrameworkElementFactory(typeof(Border), "row");
-        border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
-        border.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
-        border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        border.SetValue(MarginProperty, new Thickness(6, 1, 6, 1));
-        border.SetValue(PaddingProperty, new Thickness(10, 6, 10, 6));
-        border.SetValue(CursorProperty, Cursors.Hand);
-        border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
-
-        var template = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = border };
-
-        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-        hover.Setters.Add(new Setter(Border.BackgroundProperty, Palette.RaisedHover, "row"));
-        template.Triggers.Add(hover);
-
-        var selected = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
-        selected.Setters.Add(new Setter(Border.BackgroundProperty, Palette.Selection, "row"));
-        selected.Setters.Add(new Setter(Border.BorderBrushProperty, Palette.Accent, "row"));
-        template.Triggers.Add(selected);
-
-        return template;
-    }
+    /// <summary>The picker overlay's row, so a selected item looks the same in both places.</summary>
+    private static ControlTemplate RowTemplate() =>
+        PickerWindow.SelectionRowTemplate(new Thickness(4, 1, 4, 1), new Thickness(12, 7, 10, 7));
 }

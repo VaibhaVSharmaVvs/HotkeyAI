@@ -154,7 +154,8 @@ public sealed class BuilderAdversarialTests : IDisposable
         File.WriteAllText(PathOf("music.json"), dropped);
         Assert.Equal(ApprovalStatus.New, Loaded("music.json").Status);
 
-        Assert.Null(Store().SaveFromBuilderAndApprove(directory, "music.json", Compiled(), replaceExisting: true));
+        Assert.Null(Store().SaveFromBuilderAndApprove(
+            directory, "music.json", Compiled(), replaceExisting: true, AutomationStore.HashOf(dropped)));
 
         var automation = Loaded("music.json");
         Assert.Equal(ApprovalStatus.Approved, automation.Status);
@@ -170,7 +171,8 @@ public sealed class BuilderAdversarialTests : IDisposable
         File.WriteAllText(PathOf("music.json"), Compiled(app: "discord"));
         Assert.Equal(ApprovalStatus.Changed, Loaded("music.json").Status);
 
-        Assert.Null(store.SaveFromBuilderAndApprove(directory, "music.json", Compiled(app: "vscode"), true));
+        Assert.Null(store.SaveFromBuilderAndApprove(
+            directory, "music.json", Compiled(app: "vscode"), true, Loaded("music.json").ContentHash));
 
         var automation = Loaded("music.json");
         Assert.Equal(ApprovalStatus.Approved, automation.Status);
@@ -186,7 +188,7 @@ public sealed class BuilderAdversarialTests : IDisposable
         var approvedBefore = approvals.Read()["music.json"];
 
         var invalid = Compiled().Replace("\"spotify\"", "\"not-an-app\"", StringComparison.Ordinal);
-        Assert.NotNull(store.SaveFromBuilderAndApprove(directory, "music.json", invalid, true));
+        Assert.NotNull(store.SaveFromBuilderAndApprove(directory, "music.json", invalid, true, AutomationStore.HashOf(before)));
 
         Assert.Equal(before, File.ReadAllText(PathOf("music.json")));
         Assert.Equal(approvedBefore, approvals.Read()["music.json"]);

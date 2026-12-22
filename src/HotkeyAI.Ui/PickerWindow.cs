@@ -36,11 +36,13 @@ internal sealed class PickerWindow : OverlayWindow
         {
             Background = Brushes.Transparent,
             Foreground = Palette.Text,
-            CaretBrush = Palette.Accent,
+            CaretBrush = Palette.Text,
+            SelectionBrush = Palette.Accent,
             BorderThickness = new Thickness(0),
-            FontSize = 20,
+            FontSize = Fluent.Type.Subtitle,
             Padding = new Thickness(0),
-            Margin = new Thickness(16, 12, 16, 12),
+            Margin = new Thickness(14, 14, 16, 14),
+            FocusVisualStyle = null,
         };
 
         query.TextChanged += (_, _) => Refresh();
@@ -68,7 +70,7 @@ internal sealed class PickerWindow : OverlayWindow
         status = new TextBlock
         {
             Foreground = Palette.Muted,
-            FontSize = 11,
+            FontSize = Fluent.Type.Caption,
             Margin = new Thickness(16, 8, 16, 10),
         };
 
@@ -84,10 +86,10 @@ internal sealed class PickerWindow : OverlayWindow
             {
                 Text = prompt,
                 Foreground = Palette.Text,
-                FontSize = 13,
+                FontSize = Fluent.Type.Body,
                 FontWeight = FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(20, 16, 20, 0),
+                Margin = new Thickness(20, 18, 20, 0),
             };
 
             Grid.SetRow(caption, 0);
@@ -100,7 +102,7 @@ internal sealed class PickerWindow : OverlayWindow
         search.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         search.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        var magnifier = Fluent.Glyph(Fluent.Search, 15, Palette.Muted);
+        var magnifier = Fluent.Glyph(Fluent.Search, 16, Palette.Muted);
         magnifier.Margin = new Thickness(20, 0, 0, 0);
         Grid.SetColumn(magnifier, 0);
         search.Children.Add(magnifier);
@@ -253,7 +255,7 @@ internal sealed class PickerWindow : OverlayWindow
             });
         }
 
-        results.MaxHeight = VisibleRows * 34;
+        results.MaxHeight = VisibleRows * 40;
         results.SelectedIndex = ranked.Count > 0 ? 0 : -1;
 
         if (ranked.Count > 0)
@@ -288,11 +290,11 @@ internal sealed class PickerWindow : OverlayWindow
             item[leafStart..],
             positions.Where(p => p >= leafStart).Select(p => p - leafStart).ToList(),
             Palette.Text,
-            fontSize: 14));
+            fontSize: Fluent.Type.Body));
 
         if (leafStart > 0)
         {
-            stack.Children.Add(Fluent.Highlighted(item, positions, Palette.Muted, fontSize: 11));
+            stack.Children.Add(Fluent.Highlighted(item, positions, Palette.Muted, fontSize: Fluent.Type.Caption));
         }
 
         return stack;
@@ -316,7 +318,8 @@ internal sealed class PickerWindow : OverlayWindow
     }
 
     /// <summary>
-    /// A row template with no hover or inactive-selection states.
+    /// A list row the way a Windows 11 list draws selection: a subtle fill and a short accent pill
+    /// at the left edge.
     /// </summary>
     /// <remarks>
     /// The default ListBox chrome greys the selection out when the control does not have focus —
@@ -325,29 +328,49 @@ internal sealed class PickerWindow : OverlayWindow
     /// </remarks>
     private static ControlTemplate RowTemplate()
     {
-        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        return SelectionRowTemplate(new Thickness(8, 1, 8, 1), new Thickness(12, 4, 10, 4));
+    }
 
-        // Named, because the trigger below has to target this Border. Without a TargetName the
-        // setter applies to the templated ListBoxItem instead, whose background is not what is
-        // drawn — so the selected row renders identically to every other one and the user cannot
-        // see what Enter is about to choose.
+    /// <summary>
+    /// The selected-row template shared with the builder's dropdowns.
+    /// </summary>
+    /// <remarks>
+    /// Named parts, because the triggers have to target the Border: without a TargetName the
+    /// setter lands on the ListBoxItem, whose background is not what is drawn, and the selected
+    /// row looks like every other one. The pill as well as the fill, because the selected row is
+    /// the one thing the user must be sure of before pressing Enter.
+    /// </remarks>
+    internal static ControlTemplate SelectionRowTemplate(Thickness margin, Thickness padding)
+    {
+        var root = new FrameworkElementFactory(typeof(Grid));
+        root.SetValue(MarginProperty, margin);
+
         var border = new FrameworkElementFactory(typeof(Border), "row");
         border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
-        border.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
-        border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        border.SetValue(MarginProperty, new Thickness(12, 1, 12, 1));
-        border.SetValue(PaddingProperty, new Thickness(10, 6, 10, 6));
-        border.AppendChild(presenter);
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+        border.SetValue(Border.PaddingProperty, padding);
+        border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+        root.AppendChild(border);
 
-        var template = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = border };
+        var pill = new FrameworkElementFactory(typeof(Border), "pill");
+        pill.SetValue(WidthProperty, 3.0);
+        pill.SetValue(HeightProperty, 16.0);
+        pill.SetValue(Border.CornerRadiusProperty, new CornerRadius(1.5));
+        pill.SetValue(Border.BackgroundProperty, Palette.Accent);
+        pill.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Left);
+        pill.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        pill.SetValue(VisibilityProperty, Visibility.Hidden);
+        root.AppendChild(pill);
 
-        // An outline as well as a fill. The selected row is the only thing in this overlay the
-        // user has to be certain about before pressing Enter, and a fill alone is a subtle
-        // difference to spot in the half-second this window is looked at.
+        var template = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = root };
+
+        var hover = new Trigger { Property = IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(Border.BackgroundProperty, Palette.SubtleHover, "row"));
+        template.Triggers.Add(hover);
+
         var selected = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
         selected.Setters.Add(new Setter(Border.BackgroundProperty, Palette.Selection, "row"));
-        selected.Setters.Add(new Setter(Border.BorderBrushProperty, Palette.Accent, "row"));
+        selected.Setters.Add(new Setter(VisibilityProperty, Visibility.Visible, "pill"));
         template.Triggers.Add(selected);
 
         return template;

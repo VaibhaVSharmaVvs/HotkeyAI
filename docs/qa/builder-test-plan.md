@@ -7,8 +7,8 @@ it are covered by automated tests: `CatalogTests`, `CatalogAdversarialTests`, `B
 test already proves the logic, the manual case checks only that the UI shows it in the right
 place.
 
-Sources: `docs/design/builder.md` (the UX spec, cited as §n), `docs/direction-user-first.md` §3.1,
-§4 and §5, and `PLAN.md` § Non-negotiable safety controls.
+The safety controls cited here are in [`PLAN.md`](../../PLAN.md#safety-controls). The reasons
+behind the behaviour are in [`docs/decisions.md`](../decisions.md).
 
 ## Conventions
 
@@ -25,29 +25,24 @@ Sources: `docs/design/builder.md` (the UX spec, cited as §n), `docs/direction-u
 - **Fixture plans:** `examples/spotify-play.json` (builder-made, reopens as forms) and
   `examples/media-play-pause.json` (V1, no `origin`, reopens as Advanced).
 - **Recording results:** pass, fail or blocked, plus a screenshot for every fail. Log failures as
-  Jira tickets that include the case ID, build SHA, steps and the agent log
+  issues that include the case ID, build SHA, steps and the agent log
   (`tray › Open log`).
 
 ## Implementation notes that affect this plan
 
-These are places where the code and `builder.md` differ. The cases below test **the code as
-built**. Each difference needs a product decision.
-
-1. **Opening an unapproved automation in the builder.** `builder.md` §5.7 (Q3) describes an info
-   banner and "saving approves it". `DashboardHost.LoadDraft` refuses instead: *"Review and
-   approve this automation first."* The code is the safer of the two. BLD-APR-04 tests the
-   refusal.
-2. **Advanced granularity.** `builder.md` §3.8 says one Advanced card per top-level action.
-   `DraftCompiler.Decompile` keeps an unmatched builder step together as **one** Advanced card
-   (for example, a hand-edited *Open an app* is one card holding `launch_process` and
-   `wait_for_window`). Actions with no `origin` (V1 plans) are one card each. This is §12 Q4.
-3. **Test run from the builder.** `IDashboardHost` has no method that runs an unsaved draft
-   (§5.8, Q1). BLD-RUN-01 expects Test run to be disabled, or to explain why, until the draft is
-   saved.
-4. **Known bugs that block some cases** (see the QA report and the skipped tests): reordering or
-   inserting next to a hand-edited step can produce a duplicate id that cannot be fixed without
-   editing JSON (BLD-ADV-05); `[null]` in Edit as JSON breaks the preview (BLD-ADV-06); fixed
-   waits over 120 s are not reported (BLD-LIM-07).
+1. **An unapproved automation cannot be opened in the builder.** `DashboardHost.LoadDraft` says
+   *"Review and approve this automation first."* This is intended. BLD-APR-04 tests it.
+2. **An unmatched builder step stays together as one Advanced card.** For example, a hand-edited
+   *Open an app* is one card holding `launch_process` and `wait_for_window`. Actions with no
+   `origin` (V1 plans) are one card each.
+3. **An unsaved draft cannot be test-run yet.** Goal 1 in `PLAN.md` changes this. When it does,
+   replace BLD-RUN-01 with cases for the flow in *Testing before saving*.
+4. **Three bugs this plan used to list are fixed** and covered by automated tests: duplicate ids
+   after moving an Advanced card (BLD-ADV-05), `[null]` in Edit as JSON (BLD-ADV-06) and fixed
+   waits over 120 s (BLD-LIM-07). Check them by hand once.
+5. **Labels changed after some cases were written.** Step badges now read Checked, Partly checked
+   or Can't be checked, not Verified or Unverified. Where a case quotes the old words, expect the
+   new ones.
 
 ---
 
@@ -57,10 +52,10 @@ built**. Each difference needs a product decision.
 |---|---|---|---|---|
 | BLD-LIST-01 | P1 | 3+ automations: approved and on, approved and off, pending | Open the dashboard from the tray | Title is **Automations**. Every existing row, keycap, toggle, status dot, expand/collapse and verdict tick looks and works as before. Search placeholder reads **Search by name or hotkey** |
 | BLD-LIST-02 | P1 | Empty automations folder | Open the dashboard | **No automations yet. Choose New automation to build your first one.** No reference to anything "below" |
-| BLD-LIST-03 | P1 | List focused | Press Ctrl+N. Then go back and click **New automation** | Both open the builder in New mode (§5.1) |
+| BLD-LIST-03 | P1 | List focused | Press Ctrl+N. Then go back and click **New automation** | Both open the builder in New mode |
 | BLD-LIST-04 | P1 | An approved automation | Expand its row | **Edit** is the first button, before Review, Test run, Repair and History. Its tooltip is *Change its name, hotkey or steps* |
 | BLD-LIST-05 | P2 | Any row | Hover the keycap, then the toggle in both states | Tooltips: **Change this hotkey**, **On — pressing the hotkey runs it**, **Off — the hotkey does nothing**. "Combination" appears nowhere |
-| BLD-LIST-06 | P1 | — | Click **Settings** in the toolbar | Settings dialog opens with *Maximum steps per automation* (§4.1) |
+| BLD-LIST-06 | P1 | — | Click **Settings** in the toolbar | Settings dialog opens with *Maximum steps per automation* |
 | BLD-LIST-07 | P2 | 20+ automations | Search by part of a name, then by a hotkey ("ctrl shift p") | Same matching and ranking as before the change |
 
 ## B. New automation, including Spotify
@@ -71,7 +66,7 @@ built**. Each difference needs a product decision.
 | BLD-NEW-02 | P0 | Spotify installed, not running. Ctrl+Shift+P is free | Name it *Music*. Set the hotkey to Ctrl+Shift+P. Step 1: **Open an app** → Spotify, leaving *Wait until it's ready* on. Add step 2: **Wait** → 1.5. Add step 3: **Play / Pause**. Watch the preview, then Save | The preview updates live and matches `dotnet run --project src/HotkeyAI.Cli -- explain examples/spotify-play.json` line for line (ids `s1 s1b s2 s3`; "Hotkey Ctrl + Shift + P"). Badges read Verified, nothing to check, Unverified. Save returns to the list with **Music saved and turned on. Press Ctrl + Shift + P to run it.** The row is scrolled into view and tinted, shows as approved and on, and needs no Review |
 | BLD-NEW-03 | P0 | BLD-NEW-02 saved | Close Spotify. Press Ctrl+Shift+P | Spotify starts, its window appears, and about 1.5 s later playback starts. The last run reads "ran, 1 unverified" |
 | BLD-NEW-04 | P1 | BLD-NEW-02 saved | Open the saved file in a text editor | The JSON equals `examples/spotify-play.json` apart from name, description and hotkey. Each step's first action has an `origin`, and `wait_for_window` has none |
-| BLD-NEW-05 | P1 | — | Build *Open an app* → Spotify with *Wait until it's ready* **off**, then *Play / Pause*. Save and run with Spotify closed | Saves. On a cold start, play may be lost because Spotify was not ready. This documents why the Wait step exists (§3.1), not a defect |
+| BLD-NEW-05 | P1 | — | Build *Open an app* → Spotify with *Wait until it's ready* **off**, then *Play / Pause*. Save and run with Spotify closed | Saves. On a cold start, play may be lost because Spotify was not ready. This documents why the Wait step exists, not a defect |
 | BLD-NEW-06 | P1 | An automation named *Music* exists | Create a new automation named *music!* (it slugs to `music.json`) and Save | Refused with the error **under Name** (*…already exists. Choose a different name.*). Nothing is written. The draft is kept |
 | BLD-NEW-07 | P2 | — | Name the automation `   ` (spaces only), or `✓✓✓` | Spaces only: **Give it a name.** under Name. `✓✓✓`: saves as `automation.json`. A second such save is refused as already existing |
 | BLD-NEW-08 | P2 | — | Name it with 300 characters and Save | A clear error (*Couldn't save: …*) in the banner, the draft kept, nothing approved. No crash |
@@ -79,7 +74,7 @@ built**. Each difference needs a product decision.
 ## C. Every field kind
 
 One case per `FieldKind` (`Core/Catalog/CatalogTypes.cs`). In each case, check that the error
-appears **under that field** and that the step badge turns red (§5.3, §5.6).
+appears **under that field** and that the step badge turns red.
 
 | ID | Pri | Field kind (entry) | Steps | Expected |
 |---|---|---|---|---|
@@ -117,14 +112,14 @@ appears **under that field** and that the step badge turns red (§5.3, §5.6).
 | BLD-LIM-03 | P0 | An automation with 12 steps saved under limit 12 | Lower the limit to 5. Press its hotkey. Then Edit it | It **still runs**. In the builder: an info banner (*…has 12 steps and your limit is now 5. It still runs…*), the counter "12 of 5" in Warning colour, Add step disabled, and editing, reordering and removing all work. Saving at 12 or fewer steps succeeds. Adding a 13th is impossible |
 | BLD-LIM-04 | P1 | Limit 1 | New automation with one step. Save | Saves. Add step is disabled from the start |
 | BLD-LIM-05 | P1 | Settings dialog | Type 0, then 51, then 999999, then text | Clamped on blur with **Choose a number from 1 to 50.** `settings.json` never holds an out-of-range value |
-| BLD-LIM-06 | P1 | Limit 50, a hand-made plan with 67 *Pick a project* steps (201 actions) | Open it in the builder | The card that crosses 200 shows the card-level error and the banner names it (§5.5). Save is refused |
-| BLD-LIM-07 | P1 | Limit 10 | Add five **Wait** steps of 30 s | **Expected per §5.4:** a banner says the waits total 150 seconds against the 120-second limit. **Known bug:** it saves without a warning, then stops at 120 s when run |
+| BLD-LIM-06 | P1 | Limit 50, a hand-made plan with 67 *Pick a project* steps (201 actions) | Open it in the builder | The card that crosses 200 shows the card-level error and the banner names it. Save is refused |
+| BLD-LIM-07 | P1 | Limit 10 | Add five **Wait** steps of 30 s | A banner says the waits total 150 seconds against the 120-second limit. Save is refused |
 
 ## F. Inline error placement
 
 | ID | Pri | Steps | Expected |
 |---|---|---|---|
-| BLD-ERR-01 | P1 | New automation. Press Save straight away | Every missing field shows its own message under itself (§5.3). Focus moves to the **first** one. The footer reads **N things to fix before saving. The first one is selected.** and is announced (assertive) |
+| BLD-ERR-01 | P1 | New automation. Press Save straight away | Every missing field shows its own message under itself. Focus moves to the **first** one. The footer reads **N things to fix before saving. The first one is selected.** and is announced (assertive) |
 | BLD-ERR-02 | P1 | Leave a field invalid without saving, then tab away | Its error appears only after it loses focus, then updates live as you type |
 | BLD-ERR-03 | P1 | Cause a validator-only error (*Open a file* → `setup.exe`) | It appears under the File field. The UI never shows a raw JSON Pointer |
 | BLD-ERR-04 | P1 | Cause an error the compiler cannot map to a field (an invalid Advanced step) | It appears on that card or in the banner. It is never dropped silently |
@@ -136,7 +131,7 @@ appears **under that field** and that the step badge turns red (§5.3, §5.6).
 |---|---|---|---|---|
 | BLD-HK-01 | P0 | Another automation uses Ctrl+Shift+M | Set Ctrl+Shift+M in a new automation | The ChordField verdict appears in Danger. Save is refused with **Choose a different hotkey. …** under Hotkey |
 | BLD-HK-02 | P0 | — | Try Ctrl+Alt+Shift+Esc (the panic key), Win+L, and a single key with no modifier | Each is refused as reserved or invalid. The panic key can never be bound |
-| BLD-HK-03 | P0 | Editing an automation that uses Ctrl+Shift+P | Leave its hotkey unchanged and Save. Then set it to its own hotkey again | Its own hotkey is shown as **available**, and Save succeeds (§3.6) |
+| BLD-HK-03 | P0 | Editing an automation that uses Ctrl+Shift+P | Leave its hotkey unchanged and Save. Then set it to its own hotkey again | Its own hotkey is shown as **available**, and Save succeeds |
 | BLD-HK-04 | P1 | — | Press a key the capture cannot map (a media key) | **That key can't be used in a hotkey. Try a letter, a number or F1–F12.** |
 | BLD-HK-05 | P0 | Start capturing a hotkey (hotkeys suspended) | Switch to another window. Then click Back. Then press the panic key | Capture ends on focus loss and when leaving the view. The panic key works again as soon as capture ends |
 | BLD-HK-06 | P1 | Editing an approved automation | Without saving, press its hotkey from another app | The **saved** version runs. The helper text says so |
@@ -149,8 +144,8 @@ appears **under that field** and that the step badge turns red (§5.3, §5.6).
 | BLD-ADV-02 | P1 | Save BLD-ADV-01 unchanged | Compare the file before and after | Byte-identical apart from formatting. The approval stays valid and it still runs |
 | BLD-ADV-03 | P1 | BLD-NEW-02 saved. Edit the JSON by hand to change `durationMs` to 2000, then approve it in the list | Edit it in the builder | Only the Wait step is an Advanced card. *Open an app* and *Play / Pause* are still forms |
 | BLD-ADV-04 | P1 | An Advanced card | **Edit as JSON**. Enter invalid JSON, then `{"type":"wait","durationMs":"x"}`, then a valid `wait`. Apply each time | Errors appear under the box with a line hint. The valid one applies and the preview updates. Cancel restores. The warning line meets contrast (≥ 14 px bold, or Muted) |
-| BLD-ADV-05 | P1 | BLD-ADV-03 state | Move the Advanced Wait card above *Open an app*. Then insert a new step at the top | **Expected:** both save. **Known bug:** a duplicate-id error (`"s2" is used more than once`) appears and can be fixed only by editing JSON |
-| BLD-ADV-06 | P1 | An Advanced card | Edit as JSON → `[null]` → Apply | **Expected:** an error on that card. **Known bug:** the compile throws, so the preview and errors stop updating. Check the log for `UI thread: System.NullReferenceException` |
+| BLD-ADV-05 | P1 | BLD-ADV-03 state | Move the Advanced Wait card above *Open an app*. Then insert a new step at the top | Both save, with no duplicate-id error |
+| BLD-ADV-06 | P1 | An Advanced card | Edit as JSON → `[null]` → Apply | An error on that card. The preview and errors keep updating, and the log has no `NullReferenceException` |
 | BLD-ADV-07 | P0 | An Advanced card | Edit as JSON → a `launch_process` with `"path": "C:\\Windows\\System32\\cmd.exe"` → Apply → Save | Refused, because the validator still applies to Advanced JSON. Nothing is saved or approved |
 | BLD-ADV-08 | P1 | A plan with `if`/`foreach`, approved | Edit it | Each `if`/`foreach` is a single Advanced card whose preview shows the nested lines |
 
@@ -185,28 +180,28 @@ appears **under that field** and that the step badge turns red (§5.3, §5.6).
 | BLD-RUN-01 | P1 | New, unsaved draft | Test run is disabled, or explains that the automation must be saved first (implementation note 3). It never runs an unapproved draft |
 | BLD-RUN-02 | P1 | Saved automation, Test run from the list | The running step is highlighted, the run stops at a failing step, and the transcript is available |
 | BLD-RUN-03 | P0 | During a test run of BLD-NEW-02, press the panic key (Ctrl+Alt+Shift+Esc) while the Wait step runs | The run stops within about 100 ms. No further step runs. The result reads stopped |
-| BLD-RUN-04 | P0 | Start a hotkey capture, then try to start a test run | The run is impossible while hotkeys are suspended (§5.8 step 2) |
+| BLD-RUN-04 | P0 | Start a hotkey capture, then try to start a test run | The run is impossible while hotkeys are suspended |
 | BLD-RUN-05 | P0 | Save an automation with *Close an app* (Notepad) and run it | The per-run confirmation overlay still appears. Approval on save does not skip it |
 
 ## L. Keyboard only
 
 | ID | Pri | Steps | Expected |
 |---|---|---|---|
-| BLD-KB-01 | P1 | Follow the Spotify walkthrough in §6.2 with no mouse | It is possible from Ctrl+N to saved. Tab order matches §7.1 (↑ ↓ ✕ come last on each card). Focus is always visible (Accent border) |
+| BLD-KB-01 | P1 | Build and save BLD-NEW-02 with no mouse | It is possible from Ctrl+N to saved. ↑ ↓ ✕ come last in the tab order on each card. Focus is always visible (Accent border) |
 | BLD-KB-02 | P1 | In a SearchDropdown, press Enter, Space, F4 and Alt+↓ to open it, arrow keys to move, Enter to pick and Esc to close | Esc closes only the popup and never leaves the builder |
 | BLD-KB-03 | P1 | Press Ctrl+S with errors, and then with no errors | The same behaviour as the Save button |
 | BLD-KB-04 | P2 | While capturing a hotkey, press Tab, Ctrl+S and Esc | Tab and Ctrl+S are captured. Esc stops listening and does not leave the builder |
 
-## M. Accessibility and contrast (§8)
+## M. Accessibility and contrast
 
 | ID | Pri | Steps | Expected |
 |---|---|---|---|
-| BLD-A11Y-01 | P1 | Inspect the builder with Accessibility Insights or Inspect.exe | Names and HelpText match the §8.1 table: step cards are "Step i of n: …", pickers are ComboBox with expand/collapse, and fields are LabeledBy their label |
+| BLD-A11Y-01 | P1 | Inspect the builder with Accessibility Insights or Inspect.exe | Step cards are "Step i of n: …", pickers are ComboBox with expand/collapse, and fields are LabeledBy their label |
 | BLD-A11Y-02 | P1 | Use Narrator: add a step, cause an error, run a test | The footer's assertive and polite live regions are announced. Reorder is announced. The error text is read with its field |
 | BLD-A11Y-03 | P1 | Measure contrast with Colour Contrast Analyser | Input borders on cards are at least 3:1 (Faint on Raised, 3.8:1). Muted text is at least 4.5:1. Error text never sits on `Selection` below 12 px. The Advanced warning is not Faint at under 14 px |
 | BLD-A11Y-04 | P2 | Measure hit targets | All at least 24 px high, including the text-link buttons (padding 4,6) |
 | BLD-A11Y-05 | P2 | Turn off Windows animation effects (Settings › Accessibility › Visual effects) | Nothing loops or pulses, and the running-step highlight is a static border |
-| BLD-A11Y-06 | P2 | Set Windows text scaling to 150% and resize to below 820 px | The preview moves below the form (§2.4). Nothing is clipped |
+| BLD-A11Y-06 | P2 | Set Windows text scaling to 150% and resize to below 820 px | The preview moves below the form. Nothing is clipped |
 
 ## N. Upgrade path
 
@@ -216,7 +211,7 @@ appears **under that field** and that the step badge turns red (§5.3, §5.6).
 | BLD-UPG-02 | P0 | BLD-UPG-01 | Edit a V1 automation in the builder and Save | It opens as Advanced cards, saves approved, and still runs. The diff in history shows no change to the actions |
 | BLD-UPG-03 | P0 | Agent stopped | Make `settings.json` empty, then `{ not json`, then `{"maxSteps": 0}`, then `{"maxSteps": 999}`, then a folder named `settings.json`. Start the agent each time | The agent always starts and the limit is 10, with one log line explaining why. Hotkeys work |
 | BLD-UPG-04 | P1 | `settings.json` locked by another process (`$f=[IO.File]::Open($path,'Open','ReadWrite','None')`) | Open the builder, then change the limit | The builder opens with limit 10. Changing the limit shows *Could not save settings: …*. No crash |
-| BLD-UPG-05 | P2 | `settings.json` contains `{"maxSteps": 7, "theme": "dark"}` | Change the limit to 8 | **Known bug:** `theme` is removed from the file. Note it if a later build adds settings |
+| BLD-UPG-05 | P2 | `settings.json` contains `{"maxSteps": 7, "theme": "dark"}` | Change the limit to 8 | The limit is 8 and `theme` is still in the file |
 | BLD-UPG-06 | P1 | Publish only the Agent, not the Cli (the mistake CLAUDE.md warns about) | Run `HotkeyAI.Cli list` | Documents the failure (`MissingMethodException`). Release notes must say to publish both |
 
 ---
@@ -224,8 +219,7 @@ appears **under that field** and that the step badge turns red (§5.3, §5.6).
 ## Exit criteria
 
 - Every P0 passes. Any P1 failure has a ticket with an owner and a decision.
-- BLD-ADV-05, BLD-ADV-06 and BLD-LIM-07 are either fixed (with their skipped automated tests
-  un-skipped) or accepted in writing as known issues.
+- BLD-ADV-05, BLD-ADV-06 and BLD-LIM-07 pass by hand, as they do in the automated tests.
 - The CI checks are green: `dotnet build`, `dotnet test`, the three `tools/schema-checks`
   scripts, and `validate`/`explain` on `examples/spotify-play.json`.
 - A human peer review of the builder diff has been done, with the same bar as for any other code.

@@ -169,7 +169,7 @@ public sealed class CatalogAdversarialTests
     [Fact]
     public void FixedWaitsOverTheRunCapAreReported()
     {
-        // builder.md §5.4: "These steps wait 130 seconds in total. An automation can run for at
+        // The builder's message: "These steps wait 130 seconds in total. An automation can run for at
         // most 120 seconds." Five 30-second waits is 150 s of fixed waiting: a plan that can never
         // finish inside the engine's run cap should not be saveable as if it could.
         var result = Compile(DraftOf([.. Enumerable.Repeat<DraftStep>(Step("wait", ("seconds", "30")), 5)]));

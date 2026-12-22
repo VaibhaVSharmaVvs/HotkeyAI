@@ -98,7 +98,7 @@ public sealed record CompiledPrimitive(HotkeyAction Action, IReadOnlyList<FieldP
 /// One user-facing action in the builder: a form, and how it compiles to DSL primitives.
 /// </summary>
 /// <remarks>
-/// Compile-only sugar over the DSL (<c>docs/direction-user-first.md</c> §4). Nothing executes a
+/// Compile-only sugar over the DSL (<c>docs/decisions.md</c>). Nothing executes a
 /// catalog entry; it produces an ordinary plan that goes through the same validation, approval and
 /// executor as any other. Changing what an entry compiles to means bumping <see cref="Version"/>,
 /// so an automation saved under the old version reopens as Advanced steps rather than being

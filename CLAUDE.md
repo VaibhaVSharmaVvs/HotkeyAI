@@ -1,13 +1,12 @@
 # Hotkey AI
 
 Windows tray app: a global hotkey fires a validated automation plan, which the engine
-executes, verifies, and can roll back. See `PLAN.md` for the full design and `Concept.txt`
-for the original product concept.
+executes, verifies, and can roll back. See `PLAN.md` for what is being built and the safety
+controls, and `docs/decisions.md` for why the design is the way it is.
 
 **Stack:** C# / .NET 10 (LTS), WPF. Two processes — `HotkeyAI.Agent` (tray, always resident,
-owns the hotkey pump, and hosts the overlays) and `HotkeyAI.Ui` (a WPF library of overlays; the
-management shell it will also hold is launched on demand and talks to the agent over a named
-pipe). `HotkeyAI.Core` targets plain `net10.0` with no Windows dependencies.
+owns the hotkey pump, and hosts the overlays, dashboard and builder) and `HotkeyAI.Cli`.
+`HotkeyAI.Ui` is a WPF library the agent hosts, not a process of its own. `HotkeyAI.Core` targets plain `net10.0` with no Windows dependencies.
 
 ## The one thing to understand
 
@@ -15,9 +14,11 @@ The LLM plans; the application executes. Those are separate, always. A plan is a
 JSON artefact**, never generated code — which is what makes it previewable, diffable,
 versionable, and safe to run on a keypress.
 
-**V1 has no planner in the app.** Automations are authored *here*, in Claude Code, against the
-schema, and the app validates and runs them. V2 adds an in-app API planner using the same
-schema for structured output. So authoring an automation is a normal task in this repo.
+**Users build automations in the form.** The builder compiles form steps into a plan through the
+action catalog (`src/HotkeyAI.Core/Catalog`). Automations can also be written by hand or in Claude
+Code against the schema, which is a normal task in this repo. The app does not call any AI yet;
+Goal 3 in `PLAN.md` adds that, and it will fill in the form rather than write plans. Comments
+that say "V2" mean that step.
 
 ## Authoring an automation
 
@@ -77,6 +78,9 @@ is the readable summary of the same thing.
 ```
 schema/     hotkeyai-dsl-v1.schema.json   the contract, hand-authored, source of truth
 docs/       capabilities.md                generated from the schema; do not hand-edit
+            decisions.md                   why the design is the way it is
+            spike-findings.md              what was observed about Windows; keep as evidence
+            qa/builder-test-plan.md        manual test plan for the builder
 examples/   reference automations          also the regression corpus + first-run examples
 tools/      schema-checks/                 Python schema hygiene + example validation
 src/        HotkeyAI.Core                  DSL, schema, validators — no Windows deps
@@ -84,7 +88,7 @@ src/        HotkeyAI.Core                  DSL, schema, validators — no Window
             HotkeyAI.Windows               Win32 IDesktop -- the only project using Win32
             HotkeyAI.Cli                   validate / explain / run / list / approve / autostart
             HotkeyAI.Agent                 tray host: hotkeys, panic key, execution log, dashboard
-            HotkeyAI.Ui                    overlays, tray icon, dashboard
+            HotkeyAI.Ui                    overlays, tray icon, dashboard, builder
 tests/      HotkeyAI.Core.Tests            conformance, validators, error quality
             HotkeyAI.Engine.Tests          safety controls and execution, via FakeDesktop
             HotkeyAI.Windows.Tests         the pure decisions in the Win32 layer; Windows-only
@@ -102,7 +106,7 @@ tests/      HotkeyAI.Core.Tests            conformance, validators, error qualit
   Write them for a model that has never seen this DSL, and state the policy bounds there since
   the schema can't encode them.
 - **Keep the schema inside the structured-output subset** — no `minimum`/`maxLength`/`if`/`not`.
-  Those constraints belong in the policy validator so V2 can hand the schema to the API
+  Those constraints belong in the policy validator, so the schema can be handed to an AI API
   unchanged. `tools/schema-checks/check_schema.py` enforces this.
 - **The picker's ranking lives in `Core`, not in the WPF project.** `FuzzyMatcher` is a pure
   function with tests that run on Linux CI, because ranking is the only part of an overlay that
@@ -122,7 +126,7 @@ tests/      HotkeyAI.Core.Tests            conformance, validators, error qualit
   `PlanExecutor.DispatchAsync` has a case per action; the fallback returns a failure naming the
   omission rather than silently doing nothing.
 - Safety controls (panic key, step caps, sensitive-window guard, trust-on-first-use signing)
-  are requirements, not polish. See `PLAN.md` § Non-negotiable safety controls before touching
+  are requirements, not polish. See `PLAN.md` § Safety controls before touching
   the executor or the store.
 
 ## Commands
