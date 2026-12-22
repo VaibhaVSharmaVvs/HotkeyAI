@@ -61,16 +61,12 @@ internal sealed class SearchDropdown : Border
     /// <param name="searchable">Whether the popup has a search box.</param>
     /// <param name="searchPlaceholder">The search box's hint.</param>
     /// <param name="noun">Plural for the count, such as "actions".</param>
-    /// <param name="onDescribe">
-    /// When given, "No match" offers "Try another word, or describe it with AI." as a link to this.
-    /// </param>
     internal SearchDropdown(
         IReadOnlyList<DropdownItem> items,
         string placeholder,
         bool searchable,
         string searchPlaceholder,
-        string noun,
-        Action? onDescribe = null)
+        string noun)
     {
         this.items = items;
         this.searchable = searchable;
@@ -142,17 +138,6 @@ internal sealed class SearchDropdown : Border
 
         noMatch = new StackPanel { Margin = new Thickness(14, 6, 14, 8), Visibility = Visibility.Collapsed };
         noMatch.Children.Add(noMatchText);
-
-        if (onDescribe is not null)
-        {
-            noMatch.Children.Add(Fluent.LinkButton(
-                "Try another word, or describe it with AI.",
-                () =>
-                {
-                    popup!.IsOpen = false;
-                    onDescribe();
-                }));
-        }
 
         count = new TextBlock
         {

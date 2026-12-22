@@ -10,12 +10,10 @@ namespace Thirdkey.Ui;
 /// <param name="Groups">The action catalog, grouped as the host returns it.</param>
 /// <param name="Apps">The apps the App field can offer.</param>
 /// <param name="Roots">Allowed folders, for starting file and folder dialogs.</param>
-/// <param name="Describe">Opens "Describe it with AI", for the picker's no-match link.</param>
 internal sealed record BuilderContext(
     IReadOnlyList<BuilderActionGroup> Groups,
     IReadOnlyList<BuilderApp> Apps,
-    IReadOnlyList<string> Roots,
-    Action Describe)
+    IReadOnlyList<string> Roots)
 {
     /// <summary>The action with this id, or null.</summary>
     internal BuilderAction? Find(string? id) =>
@@ -124,8 +122,7 @@ internal sealed class StepCard : GroupBorder
         else
         {
             picker = new SearchDropdown(
-                ActionItems(context), "Choose an action", searchable: true, "Search actions", "actions",
-                context.Describe);
+                ActionItems(context), "Choose an action", searchable: true, "Search actions", "actions");
 
             picker.SelectedValue = actionId;
             picker.Chosen += item => ChangeAction(item.Value);

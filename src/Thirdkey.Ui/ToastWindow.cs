@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
@@ -21,7 +23,11 @@ internal sealed class ToastWindow : Window
 {
     private const double Width_ = 380;
 
-    private ToastWindow(string message, NotifyLevel level)
+    /// <summary>The notice on screen, so that a second one replaces it instead of covering it.</summary>
+    private static ToastWindow? notice;
+
+    private ToastWindow(
+        string message, NotifyLevel level, string? title = null, string? actionText = null, Action? action = null)
     {
         Width = Width_;
         SizeToContent = SizeToContent.Height;
@@ -38,7 +44,7 @@ internal sealed class ToastWindow : Window
         // The whole point of this window: appearing without stealing the foreground.
         ShowActivated = false;
         Focusable = false;
-        IsHitTestVisible = false;
+        IsHitTestVisible = title is not null;
 
         // A glyph that differs in shape as well as colour, because colour alone is not a
         // difference everyone can see.
@@ -69,10 +75,12 @@ internal sealed class ToastWindow : Window
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
+        FrameworkElement body = title is null ? text : Notice(title, text, actionText, action);
+
         Grid.SetColumn(stripe, 0);
-        Grid.SetColumn(text, 1);
+        Grid.SetColumn(body, 1);
         row.Children.Add(stripe);
-        row.Children.Add(text);
+        row.Children.Add(body);
 
         Content = new Border
         {
@@ -91,6 +99,90 @@ internal sealed class ToastWindow : Window
         // zero when the handle is created. Positioning then puts the toast exactly one taskbar
         // height below the screen, where it is invisible but perfectly real.
         SizeChanged += (_, _) => Place();
+    }
+
+    /// <summary>A title over the message, with buttons under it.</summary>
+    private StackPanel Notice(string title, TextBlock text, string? actionText, Action? action)
+    {
+        var heading = Fluent.Section(title);
+        heading.Margin = new Thickness(0, 0, 0, 4);
+        heading.TextWrapping = TextWrapping.Wrap;
+
+        var buttons = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+
+        if (actionText is not null && action is not null)
+        {
+            buttons.Children.Add(Fluent.TextButton(actionText, () =>
+            {
+                Close();
+                action();
+            }));
+        }
+
+        buttons.Children.Add(Fluent.TextButton("Dismiss", Close));
+
+        var panel = new StackPanel();
+        panel.Children.Add(heading);
+        panel.Children.Add(text);
+        panel.Children.Add(buttons);
+
+        // Read out when it appears, since it never takes focus.
+        System.Windows.Automation.AutomationProperties.SetName(text, $"{title}. {text.Text}");
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(
+            text, System.Windows.Automation.AutomationLiveSetting.Assertive);
+
+        Loaded += (_, _) => UIElementAutomationPeer.CreatePeerForElement(text)?
+            .RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+
+        // A click on a button must not take the keyboard from the app being typed into either.
+        SourceInitialized += (_, _) => ((HwndSource)PresentationSource.FromVisual(this)).AddHook(NoActivate);
+
+        return panel;
+    }
+
+    private static IntPtr NoActivate(IntPtr hwnd, int message, IntPtr wide, IntPtr low, ref bool handled)
+    {
+        const int WM_MOUSEACTIVATE = 0x0021;
+        const int MA_NOACTIVATE = 3;
+
+        if (message != WM_MOUSEACTIVATE)
+        {
+            return IntPtr.Zero;
+        }
+
+        handled = true;
+        return MA_NOACTIVATE;
+    }
+
+    /// <summary>
+    /// Show a message that needs an answer or at least a reader: it stays longer, waits while the
+    /// pointer is over it, and can carry a button.
+    /// </summary>
+    internal static void PostNotice(string title, string message, string? actionText, Action? action)
+    {
+        notice?.Close();
+
+        var toast = new ToastWindow(message, NotifyLevel.Error, title, actionText, action);
+        notice = toast;
+
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
+
+        timer.Tick += (_, _) => toast.Close();
+        toast.MouseEnter += (_, _) => timer.Stop();
+        toast.MouseLeave += (_, _) => timer.Start();
+
+        toast.Closed += (_, _) =>
+        {
+            timer.Stop();
+
+            if (notice == toast)
+            {
+                notice = null;
+            }
+        };
+
+        toast.Show();
+        timer.Start();
     }
 
     /// <summary>Show a toast and return immediately; it dismisses itself.</summary>

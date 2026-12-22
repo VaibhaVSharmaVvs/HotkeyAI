@@ -19,6 +19,8 @@ namespace Thirdkey.Ui;
 /// something else is running, which changes by the second and would make the button flicker in
 /// and out; that case is caught when the button is pressed instead.
 /// </param>
+/// <param name="LastProblem">Why the last run did not finish, in plain words, or null.</param>
+/// <param name="HotkeyWarning">What its hotkey takes from other apps, or null.</param>
 public sealed record DashboardEntry(
     string FileName,
     string Name,
@@ -31,7 +33,9 @@ public sealed record DashboardEntry(
     string? LastRun = null,
     HealthState Health = HealthState.Untested,
     string? HealthNote = null,
-    bool CanTestRun = false);
+    bool CanTestRun = false,
+    string? LastProblem = null,
+    string? HotkeyWarning = null);
 
 /// <summary>
 /// Whether a person has confirmed an automation does what they meant.
@@ -65,8 +69,17 @@ public sealed record PlanVersionInfo(string Id, DateTimeOffset When, string Summ
 /// <param name="Succeeded">Whether it finished without failing.</param>
 /// <param name="Unverified">How many actions ran without the engine confirming any effect.</param>
 /// <param name="Transcript">The execution log, verbatim.</param>
+/// <param name="Problem">Why it did not finish, in plain words, when that is known.</param>
 public sealed record RunRecord(
-    DateTimeOffset When, bool Succeeded, int Unverified, string Transcript);
+    DateTimeOffset When, bool Succeeded, int Unverified, string Transcript, string? Problem = null);
+
+/// <summary>What deleting an automation did.</summary>
+/// <param name="Problem">Why it was not deleted, or null if it was.</param>
+/// <param name="Undo">
+/// Puts it back as it was, approval and switch included. Returns null on success, or the reason it
+/// could not. Null when nothing was deleted.
+/// </param>
+public sealed record DeleteResult(string? Problem, Func<string?>? Undo);
 
 /// <summary>How one line of a live run should read.</summary>
 public enum StepMood
@@ -104,7 +117,15 @@ public sealed record TestRunResult(
 /// <summary>What probing a chord found out.</summary>
 /// <param name="CanBind">Whether saving this chord would work.</param>
 /// <param name="Message">What to tell the user, whether or not it can be bound.</param>
-public sealed record HotkeyAvailability(bool CanBind, string Message);
+/// <param name="IsWarning">
+/// It can be bound, but other apps already use it for something people rely on, such as Ctrl+C.
+/// </param>
+/// <param name="Suggestion">A free combination to offer instead, or null.</param>
+public sealed record HotkeyAvailability(
+    bool CanBind,
+    string Message,
+    bool IsWarning = false,
+    IReadOnlyList<KeyName>? Suggestion = null);
 
 // ------------------------------------------------------------------------------------------
 // The automation builder: hotkey + an ordered list of steps (docs/decisions.md).
@@ -324,6 +345,9 @@ public interface IDashboardHost
     /// <summary>Switch one on or off, and rebind hotkeys to match.</summary>
     void SetEnabled(string fileName, bool enabled);
 
+    /// <summary>Delete one: its hotkey stops at once, and its file goes.</summary>
+    DeleteResult Delete(string fileName);
+
     /// <summary>Record approval for the plan as it currently stands, and rebind.</summary>
     void Approve(string fileName);
 
@@ -338,9 +362,6 @@ public interface IDashboardHost
 
     /// <summary>Whether Thirdkey starts at login.</summary>
     bool AutostartEnabled { get; set; }
-
-    /// <summary>The prompt to paste into Claude Code for a described automation.</summary>
-    string BuildAuthoringPrompt(string description, string? hotkey);
 
     /// <summary>
     /// Validate a pasted plan without saving it.

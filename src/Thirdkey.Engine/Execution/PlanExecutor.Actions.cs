@@ -250,7 +250,7 @@ public sealed partial class PlanExecutor
 
         if (!approved)
         {
-            return (StepOutcome.Failed, "The user declined to close the process.");
+            return (StepOutcome.Failed, RunFailure.DeclinedToClose);
         }
 
         var closed = await desktop.Processes
@@ -520,7 +520,7 @@ public sealed partial class PlanExecutor
 
         if (chosen is null)
         {
-            return (StepOutcome.Failed, "The user cancelled the picker.");
+            return (StepOutcome.Failed, RunFailure.CancelledPicker);
         }
 
         run.Variables.SetPath(action.Into, chosen);
@@ -537,7 +537,7 @@ public sealed partial class PlanExecutor
 
         if (answer is null)
         {
-            return (StepOutcome.Failed, "The user cancelled the prompt.");
+            return (StepOutcome.Failed, RunFailure.CancelledPrompt);
         }
 
         // Same reasoning as the clipboard: a prompt answer is whatever the user typed, which

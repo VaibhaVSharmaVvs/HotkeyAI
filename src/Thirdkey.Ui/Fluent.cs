@@ -83,6 +83,7 @@ internal static class Fluent
     internal const string Down = "\uE74B";          // Down
     internal const string Gripper = "\uE784";       // GripperBarVertical
     internal const string Code = "\uE943";          // Code
+    internal const string Delete = "\uE74D";        // Delete (the bin)
     internal const string Remove = "\uE738";        // Remove (minus)
     internal const string More = "\uE712";          // More (the horizontal ellipsis)
     internal const string Power = "\uE7E8";         // PowerButton

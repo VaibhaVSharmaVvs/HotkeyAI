@@ -134,6 +134,18 @@ new folder.
 The logo is drawn by `tools/icon/make_icon.py`. Still to check on a real PC: an upgrade with approved
 hotkeys, and the tray icon on light and dark taskbars at 100% and 150% scaling.
 
+## Deleting, and messages about hotkeys
+
+- **Delete offers Undo instead of asking first.** The hotkey stops at once, which is what someone
+  deleting a misbehaving hotkey needs. Undo lasts while the dashboard is open.
+- **Undo cannot approve anything.** It puts back the approval the same content had before, so a plan
+  that was waiting for review still is. It never overwrites a newer file of the same name.
+- **Deleting clears the approval, the on/off switch and the "not working" mark**, so a new automation
+  with the same name starts clean. Saved versions stay in the versions folder.
+- **Common shortcuts are a warning, not a block.** Someone may want Ctrl+S to do something else.
+- **The failure message never takes focus**, because the person is probably typing in another app.
+  Endings they chose, such as cancelling a picker or pressing the panic key, show no message.
+
 ## Known limits
 
 - Typing into an elevated window is refused. That it would otherwise fail silently was never

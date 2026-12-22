@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -31,7 +32,7 @@ internal sealed class DashboardHost(
     Action rebind,
     Func<IReadOnlyList<KeyName>, RegistrationResult> probe,
     Func<IDisposable> suspendHotkeys,
-    IReadOnlyDictionary<string, RunRecord> lastRuns,
+    ConcurrentDictionary<string, RunRecord> lastRuns,
     IVersionStore versions,
     AutomationRunner runner,
     AppResolver apps,
@@ -357,8 +358,40 @@ internal sealed class DashboardHost(
                 _ => HealthState.Untested,
             },
             a.HealthNote,
-            a.Validation.IsValid && a.Plan is not null && a.Status == ApprovalStatus.Approved)),
+            a.Validation.IsValid && a.Plan is not null && a.Status == ApprovalStatus.Approved,
+            LastRun(a.FileName)?.Problem,
+            a.Plan is { } t ? TakesOver(t.Trigger.Keys) : null)),
     ];
+
+    public DeleteResult Delete(string fileName)
+    {
+        if (store.Delete(AgentPaths.Automations, fileName, out var deleted) is { } problem)
+        {
+            AgentLog.Line(problem);
+            rebind();
+            return new DeleteResult(problem, null);
+        }
+
+        // Kept by file name like the rest, so it would show up on the next one saved under it.
+        lastRuns.TryRemove(fileName, out var lastRun);
+
+        AgentLog.Line($"Deleted {fileName}.");
+        rebind();
+
+        return new DeleteResult(null, () =>
+        {
+            var refusal = store.Undelete(deleted!);
+
+            if (refusal is null && lastRun is not null)
+            {
+                lastRuns.TryAdd(fileName, lastRun);
+            }
+
+            AgentLog.Line(refusal ?? $"Put {fileName} back.");
+            rebind();
+            return refusal;
+        });
+    }
 
     public void SetHealth(string fileName, HealthState state, string? note)
     {
@@ -411,9 +444,6 @@ internal sealed class DashboardHost(
     public void OpenAutomationsFolder() => Shell.Open(AgentPaths.Automations);
 
     public void OpenLog() => Shell.Open(AgentLog.Path);
-
-    public string BuildAuthoringPrompt(string description, string? hotkey) =>
-        AuthoringPrompt.For(description ?? "", hotkey);
 
     public IReadOnlyList<string> ValidatePlan(string json)
     {
@@ -504,6 +534,43 @@ internal sealed class DashboardHost(
 
 
     public HotkeyAvailability CheckHotkey(string fileName, IReadOnlyList<KeyName> keys)
+    {
+        var availability = CheckBinding(fileName, keys);
+
+        if (!availability.CanBind || TakesOver(keys) is not { } warning)
+        {
+            return availability;
+        }
+
+        // Still bindable: it is the person's keyboard. They only have to know first.
+        var free = CommonShortcuts.Alternatives(keys)
+            .FirstOrDefault(c => CheckBinding(fileName, c).CanBind);
+
+        return new HotkeyAvailability(
+            true,
+            free is null
+                ? warning
+                : $"{warning} {PlanRenderer.DescribeTrigger(new Trigger { Keys = free })} is free.",
+            IsWarning: true,
+            free);
+    }
+
+    /// <summary>What a hotkey on these keys takes from other apps, or null if nothing common.</summary>
+    private static string? TakesOver(IReadOnlyList<KeyName> keys)
+    {
+        if (CommonShortcuts.NormalUse(keys) is not { } use)
+        {
+            return null;
+        }
+
+        var chord = PlanRenderer.DescribeTrigger(new Trigger { Keys = HotkeyChord.Normalise(keys) });
+
+        return $"Most apps use {chord} for {use}. While this hotkey is on, {chord} won't do that "
+            + "in any app.";
+    }
+
+    /// <summary>Whether a chord could be bound, with no opinion on whether it should be.</summary>
+    private HotkeyAvailability CheckBinding(string fileName, IReadOnlyList<KeyName> keys)
     {
         ArgumentNullException.ThrowIfNull(keys);
 
