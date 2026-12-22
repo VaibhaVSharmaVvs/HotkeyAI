@@ -15,9 +15,9 @@ public sealed record RunAttempt(ExecutionResult? Result, string? Refusal, bool S
 /// </summary>
 /// <remarks>
 /// Both a hotkey press and a test run arrive here, and that is the point. The single-run gate,
-/// the panic key and the transcript a repair prompt is built from all have to be the same ones
-/// either way — a test run that bypassed the gate could race a hotkey press for the foreground
-/// window, and the resulting log would describe a sequence neither plan contains.
+/// the panic key and the transcript all have to be the same ones either way: a test run that
+/// bypassed the gate could race a hotkey press for the foreground window, and the resulting log
+/// would describe a sequence neither plan contains.
 /// <para>
 /// It also means a test run is a real run. Nothing is stubbed or dry: the whole value of watching
 /// one comes from it being the same execution the hotkey performs.
@@ -29,12 +29,10 @@ public sealed record RunAttempt(ExecutionResult? Result, string? Refusal, bool S
 /// <param name="executor">What runs the plan.</param>
 /// <param name="logLine">Writes one log line.</param>
 /// <param name="logRaw">Writes a transcript to the log, verbatim.</param>
-/// <param name="finished">Told the name and result of every run of a saved automation.</param>
 public sealed class AutomationRunner(
     PlanExecutor executor,
     Action<string> logLine,
-    Action<string> logRaw,
-    Action<string, ExecutionResult>? finished = null)
+    Action<string> logRaw)
 {
     internal const string BusyRefusal = "Another automation is still running.";
 
@@ -95,16 +93,11 @@ public sealed class AutomationRunner(
     /// An extra cancellation, such as a Stop button. The panic key applies regardless, so no
     /// caller can produce a run that cannot be stopped from the keyboard.
     /// </param>
-    /// <param name="remember">
-    /// False for an unsaved draft: it has no file yet, so its run must not be reported as the last
-    /// run of one.
-    /// </param>
     public async Task<RunAttempt> RunAsync(
         string name,
         Automation plan,
         string how,
         IRunObserver? observer = null,
-        bool remember = true,
         CancellationToken stop = default)
     {
         // One at a time. Two automations racing for the foreground window would produce results
@@ -117,7 +110,7 @@ public sealed class AutomationRunner(
 
         try
         {
-            return await ExecuteAsync(name, plan, how, observer, remember, stop).ConfigureAwait(false);
+            return await ExecuteAsync(name, plan, how, observer, stop).ConfigureAwait(false);
         }
         finally
         {
@@ -130,7 +123,6 @@ public sealed class AutomationRunner(
         Automation plan,
         string how,
         IRunObserver? observer,
-        bool remember,
         CancellationToken stop)
     {
         logLine("");
@@ -146,8 +138,7 @@ public sealed class AutomationRunner(
         {
             // Which of the two stopped it is knowable here and nowhere else: `stop` is the caller's
             // (a dashboard or test-run Stop button), and `run` cancelled without it is the panic
-            // key. The transcript used to blame the panic key either way, and it is what gets
-            // pasted into a repair prompt.
+            // key. The transcript used to blame the panic key either way.
             var result = await executor
                 .RunAsync(
                     plan,
@@ -159,14 +150,6 @@ public sealed class AutomationRunner(
                 .ConfigureAwait(false);
 
             logRaw(result.ToTranscript());
-
-            // Recorded for a test run exactly as for a hotkey press. A run the user watched is the
-            // best evidence a repair prompt can have, and it would be perverse to keep the one
-            // they were not looking at instead.
-            if (remember)
-            {
-                finished?.Invoke(name, result);
-            }
 
             return new RunAttempt(result, null, !result.Succeeded && run.IsCancellationRequested);
         }

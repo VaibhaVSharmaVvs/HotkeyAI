@@ -18,13 +18,11 @@ public sealed class AutomationRunnerTests
 
     private readonly FakeDesktop desktop = new();
     private readonly ConcurrentQueue<string> log = new();
-    private readonly ConcurrentQueue<(string Name, ExecutionResult Result)> finished = new();
 
     private AutomationRunner Runner(Action<string>? raw = null) => new(
         new PlanExecutor(desktop, new PathGuard([@"C:\Users\test"])),
         log.Enqueue,
-        raw ?? log.Enqueue,
-        (name, result) => finished.Enqueue((name, result)));
+        raw ?? log.Enqueue);
 
     private static string Notify(string message) => $$"""{ "type": "notify", "message": "{{message}}" }""";
 
@@ -163,9 +161,6 @@ public sealed class AutomationRunnerTests
         Assert.False(runner.IsBusy);
         Assert.Equal(1, Notified("two"));
         Assert.Equal(0, Notified("intruder"));
-
-        // A refused press is not a run, so it must not replace the last run of that automation.
-        Assert.Equal("first.json", Assert.Single(finished).Name);
     }
 
     [Fact]
@@ -229,15 +224,5 @@ public sealed class AutomationRunnerTests
 
         broken = false;
         Assert.True((await runner.RunAsync("a.json", Plan(Notify("y")), "triggered")).Result!.Succeeded);
-    }
-
-    [Fact]
-    public async Task ARunThatIsNotRememberedIsLoggedButNotReportedAsALastRun()
-    {
-        var attempt = await Runner().RunAsync("draft", Plan(Notify("x")), "test", remember: false);
-
-        Assert.True(attempt.Result!.Succeeded);
-        Assert.Empty(finished);
-        Assert.Contains(log, l => l.Contains("notify", StringComparison.Ordinal));
     }
 }

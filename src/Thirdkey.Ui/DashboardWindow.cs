@@ -231,6 +231,13 @@ public sealed class DashboardWindow : Window
         var entries = host.Load();
         var query = search.Text;
 
+        var repeated = entries
+            .GroupBy(e => e.Name.Trim(), StringComparer.CurrentCultureIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .SelectMany(g => g)
+            .Select(e => e.FileName)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         var shown = entries
             .Where(e => HotkeySearch.Matches(e.Name, e.Chord, query))
             .ToList();
@@ -248,7 +255,7 @@ public sealed class DashboardWindow : Window
 
         foreach (var entry in shown)
         {
-            var row = Row(entry);
+            var row = Row(entry, repeated.Contains(entry.FileName));
             rowCards[entry.FileName] = row;
             list.Children.Add(row);
         }
@@ -282,8 +289,8 @@ public sealed class DashboardWindow : Window
         title.Margin = new Thickness(0, 16, 0, 0);
         panel.Children.Add(title);
 
-        var text = Fluent.Caption("Pick a key combination and the steps it should run — open an app, "
-            + "play music, move a window. You can test it before you rely on it.");
+        var text = Fluent.Caption("Pick a key combination and the steps it should run, such as opening an app "
+            + "or playing music. You can test it before you rely on it.");
         text.TextAlignment = TextAlignment.Center;
         text.Margin = new Thickness(0, 8, 0, 20);
         panel.Children.Add(text);
@@ -361,8 +368,7 @@ public sealed class DashboardWindow : Window
     /// The More options menu: the app-level things that used to be a toolbar.
     /// </summary>
     /// <remarks>
-    /// Built on each open so Start at login shows what the host says now, not what it said when
-    /// the window opened — enabling can fail, and a check that outlives a failed write is a lie.
+    /// Built on each open. Start at login is in Settings, and in the tray menu.
     /// </remarks>
     private void OpenMenu(Button anchor)
     {
@@ -408,36 +414,10 @@ public sealed class DashboardWindow : Window
         menu.Items.Add(Item("Open today's log", Fluent.Document, host.OpenLog));
         menu.Items.Add(new Separator { Style = Fluent.MenuSeparatorStyle() });
 
-        // Checkable, so UI Automation reports it as a toggle with its state, and the check in
-        // front of it says on or off the way Windows 11 menus do.
-        var login = new MenuItem
-        {
-            Header = "Start at login",
-            Icon = Fluent.MenuGlyph(Fluent.Power),
-            IsCheckable = true,
-            IsChecked = host.AutostartEnabled,
-            StaysOpenOnClick = false,
-            Style = Fluent.MenuItemStyle(checkColumn: true),
-            ToolTip = "Start Thirdkey when you sign in to Windows",
-        };
-
-        login.Click += (_, _) => OnAutostart(login.IsChecked);
-        menu.Items.Add(login);
-        menu.Items.Add(new Separator { Style = Fluent.MenuSeparatorStyle() });
-
         menu.Items.Add(Item("Settings", Fluent.Setting, () => SettingsDialog.Show(this, host)));
+        menu.Items.Add(Item("Help (F1)", Fluent.Help, () => HelpDialog.Show(this, host)));
 
         menu.IsOpen = true;
-    }
-
-    private void OnAutostart(bool wanted)
-    {
-        host.AutostartEnabled = wanted;
-
-        // Read back rather than trusting the menu: enabling can fail.
-        Say(host.AutostartEnabled
-            ? "Thirdkey will start when you sign in."
-            : "Thirdkey will not start automatically.");
     }
 
     /// <summary>
@@ -448,7 +428,7 @@ public sealed class DashboardWindow : Window
     /// Collapsed, a row answers only the questions worth asking about every automation at once —
     /// what is it, what fires it, is it on, does it need me. Everything else is one click away.
     /// </remarks>
-    private Border Row(DashboardEntry entry)
+    private Border Row(DashboardEntry entry, bool sharesName)
     {
         var open = expanded.Contains(entry.FileName);
 
@@ -480,8 +460,29 @@ public sealed class DashboardWindow : Window
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
 
+        if (entry.Summary.Length > 0)
+        {
+            naming.Children.Add(new TextBlock
+            {
+                Text = entry.Summary,
+                ToolTip = entry.Summary,
+                Foreground = Palette.Muted,
+                FontSize = Fluent.Type.Caption,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 2, 0, 0),
+            });
+        }
+
         status.Margin = new Thickness(0, 2, 0, 0);
         naming.Children.Add(status);
+
+        if (sharesName)
+        {
+            var twin = Fluent.Status(Fluent.StatusWarn, "Another automation has the same name", Palette.Warning);
+            twin.Margin = new Thickness(0, 2, 0, 0);
+            naming.Children.Add(twin);
+        }
+
         Grid.SetColumn(naming, 1);
         head.Children.Add(naming);
 
@@ -489,19 +490,10 @@ public sealed class DashboardWindow : Window
         Grid.SetColumn(keys, 2);
         head.Children.Add(keys);
 
-        var toggle = Fluent.Switch(
-            entry.IsEnabled,
-            on => Toggle(entry, on),
-            entry.IsEnabled
-                ? "On: pressing the hotkey runs it"
-                : "Off: the hotkey does nothing");
-
-        System.Windows.Automation.AutomationProperties.SetName(toggle, $"{entry.Name} on or off");
-
-        var switchRow = Fluent.LabelledSwitch(toggle);
-        switchRow.Margin = new Thickness(24, 0, 4, 0);
-        Grid.SetColumn(switchRow, 3);
-        head.Children.Add(switchRow);
+        var control = SwitchOrReview(entry);
+        control.Margin = new Thickness(24, 0, 4, 0);
+        Grid.SetColumn(control, 3);
+        head.Children.Add(control);
 
         var chevron = Fluent.Glyph(Fluent.ChevronDown, 12, Palette.Text);
         chevron.Margin = new Thickness(16, 0, 2, 0);
@@ -522,7 +514,9 @@ public sealed class DashboardWindow : Window
         header.MouseLeave += (_, _) => Tint(card, Palette.Raised);
 
         System.Windows.Automation.AutomationProperties.SetName(
-            header, $"{entry.Name}, {entry.Chord}. {why}.");
+            header,
+            $"{entry.Name}, {entry.Chord}. {why}.{(sharesName ? " Another automation has the same name." : "")}"
+            + (entry.Summary.Length > 0 ? $" {entry.Summary}." : ""));
 
         body.Children.Add(header);
 
@@ -557,6 +551,32 @@ public sealed class DashboardWindow : Window
     }
 
     /// <summary>
+    /// The row's switch, or Review while it is waiting for that. Never both: a switch saying On
+    /// beside an automation that can't run is two answers to one question.
+    /// </summary>
+    private FrameworkElement SwitchOrReview(DashboardEntry entry)
+    {
+        if (entry.NeedsApproval)
+        {
+            var review = Fluent.Primary("Review", Fluent.Read, () => Review(entry));
+            review.ToolTip = "See what it does, then approve it";
+            review.VerticalAlignment = VerticalAlignment.Center;
+            System.Windows.Automation.AutomationProperties.SetName(review, $"Review {entry.Name}");
+            return review;
+        }
+
+        var toggle = Fluent.Switch(
+            entry.IsEnabled,
+            on => Toggle(entry, on),
+            entry.IsEnabled
+                ? "On: pressing the hotkey runs it"
+                : "Off: the hotkey does nothing");
+
+        System.Windows.Automation.AutomationProperties.SetName(toggle, $"{entry.Name} on or off");
+        return Fluent.LabelledSwitch(toggle);
+    }
+
+    /// <summary>
     /// The row's second line, and the same fact in words for a screen reader.
     /// </summary>
     /// <remarks>
@@ -569,8 +589,7 @@ public sealed class DashboardWindow : Window
     {
         if (entry.NeedsApproval)
         {
-            return (Fluent.Status(Fluent.StatusWarn, "Needs review before it can run", Palette.Warning),
-                "Needs review");
+            return (Fluent.Status(Fluent.StatusWarn, entry.State, Palette.Warning), entry.State);
         }
 
         if (entry.IsEnabled && !entry.IsLive)
@@ -699,7 +718,7 @@ public sealed class DashboardWindow : Window
             });
         }
 
-        // The complaint the user gave Repair last time, so they don't have to remember it.
+        // What the user said was wrong, in versions where Repair asked.
         if (entry.HealthNote is { Length: > 0 } note)
         {
             left.Children.Add(new TextBlock
@@ -723,17 +742,9 @@ public sealed class DashboardWindow : Window
             Margin = new Thickness(12, 0, 0, 0),
         };
 
-        // Review first and accented when it is what unblocks the automation: it is then the one
-        // thing to do here. Edit only for approved automations, because saving from the builder
-        // approves what it saves — an unread file goes through Review first.
-        if (entry.NeedsApproval)
-        {
-            var review = Fluent.Primary("Review", Fluent.Read, () => Review(entry));
-            review.ToolTip = "See what it does, then approve it";
-            review.Margin = new Thickness(0, 0, 8, 0);
-            actions.Children.Add(review);
-        }
-        else
+        // Edit only for approved automations, because saving from the builder approves what it
+        // saves. An unread file goes through Review, on the row, first.
+        if (!entry.NeedsApproval)
         {
             actions.Children.Add(Fluent.IconButton(
                 Fluent.Edit, "Edit", () => ShowBuilderEdit(entry), null,
@@ -749,15 +760,13 @@ public sealed class DashboardWindow : Window
                 "Run it now and watch each step"));
         }
 
-        // On every automation, not only ones that have run: "it has never worked once" is a
-        // repair request too.
         actions.Children.Add(Fluent.IconButton(
             Fluent.Repair, "Repair", () => Repair(entry), null,
-            "Describe what went wrong and get help fixing it"));
+            "See what went wrong in the last run, and go to the step"));
 
         var history = Fluent.IconButton(
             Fluent.History, "History", () => History(entry), null,
-            "Earlier versions, and what restoring one would change");
+            "Earlier versions, and what changed in each");
         actions.Children.Add(history);
 
         // Last, so it is not where a hand already going for Edit lands. No question first: Undo
@@ -852,7 +861,7 @@ public sealed class DashboardWindow : Window
     /// </remarks>
     private void Review(DashboardEntry entry)
     {
-        var window = Fluent.Dialog(this, $"Review {entry.Name}", 760, 640);
+        var window = Fluent.Dialog(this, $"Review {entry.Name}", 760, 720);
 
         var layout = new Grid { Margin = new Thickness(24) };
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -875,6 +884,17 @@ public sealed class DashboardWindow : Window
             top.Children.Add(warning);
         }
 
+        if (entry.Steps.Count > 0)
+        {
+            var steps = Fluent.Section("What it does");
+            steps.Margin = new Thickness(0, 16, 0, 0);
+            top.Children.Add(steps);
+            top.Children.Add(Fluent.StepList(entry.Steps, maxHeight: 180));
+        }
+
+        var exact = Fluent.Section("Every detail");
+        top.Children.Add(exact);
+
         Grid.SetRow(top, 0);
         layout.Children.Add(top);
 
@@ -884,12 +904,14 @@ public sealed class DashboardWindow : Window
 
         var buttons = Fluent.Buttons(
             Fluent.TextButton("Close", window.Close),
-            Fluent.Primary("I have read this — approve", Fluent.Tick, () =>
+            Fluent.Primary("I have read this. Approve", Fluent.Tick, () =>
             {
                 host.Approve(entry.FileName);
                 window.Close();
                 Refresh();
-                Say($"{entry.Name} approved.");
+                Say(entry.IsEnabled
+                    ? $"{entry.Name} approved and on. Press {entry.Chord} to run it."
+                    : $"{entry.Name} approved. It's off until you switch it on.");
             }));
 
         Grid.SetRow(buttons, 2);
@@ -935,28 +957,59 @@ public sealed class DashboardWindow : Window
 
         if (history.Count == 0)
         {
-            Say($"No history for {entry.Name} yet — versions are kept from the first time the "
-                + "agent sees a change.");
+            Say($"No history for {entry.Name} yet. Versions are kept from its first change.");
             return;
         }
 
-        var window = Fluent.Dialog(this, $"History of {entry.Name}", 560, 500);
+        var window = Fluent.Dialog(this, $"History of {entry.Name}", 640, 560);
         var list = new StackPanel();
 
         foreach (var version in history)
         {
-            var caption = new StackPanel { Orientation = Orientation.Horizontal };
+            var caption = new Grid();
+            caption.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            caption.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             caption.Children.Add(Fluent.Glyph(
                 version.IsCurrent ? Fluent.Tick : Fluent.History, 16,
                 version.IsCurrent ? Palette.AccentText : Palette.Muted));
 
-            caption.Children.Add(new TextBlock
+            var changes = version switch
             {
-                Text = version.IsCurrent ? $"{version.Summary}  ·  current version" : version.Summary,
-                Margin = new Thickness(12, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                FontSize = Fluent.Type.Body,
+                { IsFirst: true } => ["The first version kept"],
+                { Changes: null } => ["What changed can't be described"],
+                { Changes.Count: 0 } => ["Saved again without changes"],
+                _ => version.Changes,
+            };
+
+            var words = new StackPanel { Margin = new Thickness(12, 0, 0, 0) };
+            words.Children.Add(new TextBlock
+            {
+                Text = version.IsCurrent ? $"{version.Summary}, current version" : version.Summary,
+                FontSize = Fluent.Type.Caption,
+                Foreground = Palette.Muted,
             });
+
+            // The rest are in the window the row opens.
+            const int shown = 4;
+
+            foreach (var change in changes.Count > shown
+                ? changes.Take(shown - 1).Append($"and {changes.Count - shown + 1} more changes")
+                : changes)
+            {
+                words.Children.Add(new TextBlock
+                {
+                    Text = change,
+                    FontSize = Fluent.Type.Body,
+                    Foreground = Palette.Text,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 2, 0, 0),
+                });
+            }
+
+            Grid.SetColumn(words, 1);
+            caption.Children.Add(words);
+
+            var said = $"{version.Summary}{(version.IsCurrent ? ", current version" : "")}. {string.Join(". ", changes)}";
 
             var row = new Button
             {
@@ -964,15 +1017,14 @@ public sealed class DashboardWindow : Window
                 Foreground = version.IsCurrent ? Palette.Muted : Palette.Text,
                 Padding = new Thickness(16, 12, 16, 12),
                 Margin = new Thickness(0, 0, 0, 4),
-                HorizontalContentAlignment = HorizontalAlignment.Left,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Cursor = System.Windows.Input.Cursors.Hand,
                 IsEnabled = !version.IsCurrent,
                 Template = Fluent.ListButtonTemplate(),
                 FocusVisualStyle = Fluent.FocusRing(),
             };
 
-            System.Windows.Automation.AutomationProperties.SetName(
-                row, version.IsCurrent ? $"{version.Summary}, current version" : version.Summary);
+            System.Windows.Automation.AutomationProperties.SetName(row, said);
 
             var id = version.Id;
 
@@ -994,12 +1046,13 @@ public sealed class DashboardWindow : Window
                         $"Restore {entry.Name}",
                         current,
                         older,
+                        host.DescribeChanges(current, older),
                         "Restore this version",
                         () => host.RestoreVersion(entry.FileName, id)))
                 {
                     window.Close();
                     Refresh();
-                    Say($"{entry.Name} restored. It needs approving again before it can run.");
+                    Say($"{entry.Name} restored. It's waiting for review before it can run again.");
                 }
             };
 
@@ -1012,7 +1065,7 @@ public sealed class DashboardWindow : Window
 
         var top = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
         top.Children.Add(Fluent.Heading("Version history"));
-        var pick = Fluent.Caption("Pick a version to see what restoring it would change.");
+        var pick = Fluent.Caption("What changed in each version. Pick one to see what restoring it would change.");
         pick.Margin = new Thickness(0, 8, 0, 0);
         top.Children.Add(pick);
 
@@ -1030,117 +1083,39 @@ public sealed class DashboardWindow : Window
         Grid.SetRow(scroller, 1);
         layout.Children.Add(scroller);
 
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var close = Fluent.Buttons(Fluent.TextButton("Close", window.Close));
+        Grid.SetRow(close, 2);
+        layout.Children.Add(close);
+
         window.Content = layout;
         window.ShowDialog();
     }
 
-    /// <summary>
-    /// Ask what went wrong, then hand over everything needed to fix it.
-    /// </summary>
-    /// <remarks>
-    /// The transcript is shown, not just attached. Half the time it answers the question on its
-    /// own — an action reported as unverified, or a step that failed because an application was
-    /// not running, is often the whole story, and reading it beats pasting it.
-    /// </remarks>
+    /// <summary>Say what went wrong last time, and go where the person chooses from there.</summary>
     private void Repair(DashboardEntry entry)
     {
-        var run = host.LastRun(entry.FileName);
-
-        var window = Fluent.Dialog(this, $"Repair {entry.Name}", 780, 660);
-
-        var layout = new Grid { Margin = new Thickness(24) };
-        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        var top = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
-        top.Children.Add(Fluent.Heading("What went wrong?"));
-        var ask = Fluent.Caption(
-            "Describe what it did and what it should have done. Your words, its steps and the "
-            + "last run all go into the request for a fix.");
-        ask.Margin = new Thickness(0, 8, 0, 0);
-        top.Children.Add(ask);
-
-        Grid.SetRow(top, 0);
-        layout.Children.Add(top);
-
-        var complaint = Fluent.Input(new TextBox
+        switch (RepairDialog.Show(this, entry, host.LastRun(entry.FileName)))
         {
-            Text = entry.HealthNote ?? "",
-            AcceptsReturn = true,
-            TextWrapping = TextWrapping.Wrap,
-            MinLines = 3,
-            MaxLines = 6,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        });
+            case { TestRun: true }:
+                TestRun(entry);
+                break;
 
-        System.Windows.Automation.AutomationProperties.SetName(complaint, "What went wrong");
-        Grid.SetRow(complaint, 1);
-        layout.Children.Add(complaint);
+            case { Step: { } step } choice:
+                ShowBuilderEdit(entry);
 
-        var body = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
+                // Null if it could not be opened, which the status line then says.
+                if (choice.Failed)
+                {
+                    builder?.GoToFailedStep(step);
+                }
+                else
+                {
+                    builder?.GoToStep(step);
+                }
 
-        var lastRun = Fluent.Section(run is null ? "It hasn't run yet" : "The last run");
-        lastRun.Margin = new Thickness(0, 0, 0, 8);
-        body.Children.Add(lastRun);
-
-        if (run is not null)
-        {
-            var transcript = Fluent.CodeCard(run.Transcript);
-            transcript.MaxHeight = 280;
-            body.Children.Add(transcript);
+                break;
         }
-
-        Grid.SetRow(body, 2);
-        layout.Children.Add(body);
-
-        var said = new TextBlock
-        {
-            Foreground = Palette.Muted,
-            FontSize = Fluent.Type.Caption,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 10, 0, 0),
-        };
-
-        var buttons = Fluent.Buttons(
-            Fluent.TextButton("Close", window.Close),
-            Fluent.Primary("Copy repair request", Fluent.Repair, () =>
-        {
-            try
-            {
-                Clipboard.SetText(host.BuildRepairPrompt(entry.FileName, complaint.Text));
-
-                // Copying a repair prompt *is* reporting the automation as broken, so this is
-                // where that gets recorded rather than in a checkbox the user had to tick first.
-                // The complaint is kept with it: it is the same sentence they would otherwise
-                // have to remember and retype the next time they look at this row.
-                host.SetHealth(
-                    entry.FileName, HealthState.NotWorking,
-                    complaint.Text.Trim() is { Length: > 0 } written ? written : entry.HealthNote);
-
-                Refresh();
-
-                said.Text = "Copied. Paste it into Claude Code in the Thirdkey repository, then "
-                    + "paste the corrected plan into New automation › Paste a plan.";
-            }
-#pragma warning disable CA1031 // The clipboard is genuinely flaky; another app can hold it open.
-            catch (Exception ex)
-#pragma warning restore CA1031
-            {
-                said.Text = $"Could not copy to the clipboard: {ex.Message}";
-            }
-        }));
-
-        var footer = new StackPanel();
-        footer.Children.Add(buttons);
-        footer.Children.Add(said);
-        Grid.SetRow(footer, 3);
-        layout.Children.Add(footer);
-
-        window.Content = layout;
-        window.Loaded += (_, _) => complaint.Focus();
-        window.ShowDialog();
     }
 
     private Grid Authoring()
@@ -1188,9 +1163,9 @@ public sealed class DashboardWindow : Window
         };
 
         actions.Children.Add(Fluent.IconButton(Fluent.Tick, "Check", CheckPasted, null,
-            "Validate it without saving"));
+            "See if anything is wrong with it, without saving"));
         actions.Children.Add(Fluent.IconButton(Fluent.Read, "Preview", PreviewPasted, null,
-            "Render it the way Review does"));
+            "See what it does, without saving"));
         actions.Children.Add(Fluent.Primary("Save", Fluent.Add, SavePasted));
         form.Children.Add(actions);
 
@@ -1288,9 +1263,16 @@ public sealed class DashboardWindow : Window
 
         void Explain(BuilderView view)
         {
-            if (host.LastRun(fileName)?.Problem is { Length: > 0 } problem)
+            if (host.LastRun(fileName) is not { Problem: { Length: > 0 } problem } run)
             {
-                view.ShowNotice($"The last run didn't finish. {problem}");
+                return;
+            }
+
+            view.ShowNotice($"The last run didn't finish. {problem}");
+
+            if (run is { StepsChanged: false, FailedStep: { } step })
+            {
+                view.GoToFailedStep(step);
             }
         }
     }
@@ -1472,6 +1454,20 @@ public sealed class DashboardWindow : Window
 
     private void OnWindowKey(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        if (e.Key == System.Windows.Input.Key.F1)
+        {
+            e.Handled = true;
+            HelpDialog.Show(this, host);
+            return;
+        }
+
+        if (e.Key == System.Windows.Input.Key.Escape && newView.Visibility == Visibility.Visible)
+        {
+            e.Handled = true;
+            BackFromAuthoring();
+            return;
+        }
+
         if (e.Key == System.Windows.Input.Key.N
             && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control
             && builder is null
@@ -1564,7 +1560,7 @@ public sealed class DashboardWindow : Window
         var problems = host.ValidatePlan(pasted.Text);
 
         SayHere(problems.Count == 0
-            ? "Valid. Preview it to check it says what you meant."
+            ? "Nothing is wrong with it. Choose Preview to check that it does what you meant."
             : string.Join(Environment.NewLine, problems.Take(5)));
     }
 
@@ -1572,10 +1568,8 @@ public sealed class DashboardWindow : Window
 
     private void SavePasted()
     {
-        // A repaired plan comes back with the same name as the thing it repairs. Refusing it — as
-        // this did — left the repair loop with no last step: you had the fix and nowhere to put
-        // it. Now the collision is the interesting case, and the diff is what makes accepting it
-        // a review rather than a leap.
+        // An edited plan has the same name as the one it came from. Offered as a replacement, with
+        // what it would change, rather than refused.
         if (host.ExistingFileFor(pasted.Text) is { } existing)
         {
             var current = host.ReadCurrent(existing);
@@ -1586,12 +1580,13 @@ public sealed class DashboardWindow : Window
                     $"Replace {existing}",
                     current,
                     pasted.Text,
+                    host.DescribeChanges(current, pasted.Text),
                     "Replace it",
                     () => host.ReplacePlan(existing, pasted.Text)))
             {
                 ClearForm();
                 ShowList();
-                Say($"{existing} replaced. It needs approving again before it can run.");
+                Say($"{existing} replaced. It's waiting for review before it can run again.");
             }
 
             return;
@@ -1611,7 +1606,7 @@ public sealed class DashboardWindow : Window
         // on the screen showing your new hotkey is the confirmation, better than a sentence
         // saying it worked.
         ShowList();
-        Say("Saved. It is switched on but still needs approval — press Review to read it.");
+        Say("Saved. It's waiting for review. Choose Review to read it.");
     }
 
     private void ClearForm()

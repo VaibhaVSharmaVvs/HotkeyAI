@@ -26,6 +26,9 @@ public static class AgentPaths
     /// </remarks>
     public const string AgentMutex = @"Local\HotkeyAI.Agent.SingleInstance";
 
+    /// <summary>Signalled by a second start, to ask the running agent to show its window.</summary>
+    public const string ShowWindowEvent = @"Local\Thirdkey.Agent.ShowWindow";
+
     /// <summary>The folder watched for automation plans.</summary>
     public static string Automations { get; } = Path.Combine(Root, "automations");
 
@@ -40,6 +43,9 @@ public static class AgentPaths
 
     /// <summary>What the user says about whether each automation actually works.</summary>
     public static string Health { get; } = Path.Combine(Root, "health.json");
+
+    /// <summary>How each automation's last run went.</summary>
+    public static string LastRuns { get; } = Path.Combine(Root, "runs.json");
 
     /// <summary>The user's preferences, such as the builder's maximum steps per automation.</summary>
     public static string Settings { get; } = Path.Combine(Root, "settings.json");

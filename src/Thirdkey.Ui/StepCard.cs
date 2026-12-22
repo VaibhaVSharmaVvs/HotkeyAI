@@ -119,7 +119,7 @@ internal sealed class StepCard : GroupBorder
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        // Built in tab order, positioned by Grid: picker, fields, More, then ↑ ↓ ✕ last — so Tab
+        // Built in tab order, positioned by Grid: picker, fields, "If this step fails", then ↑ ↓ ✕ last — so Tab
         // goes from the action straight to its fields even though the buttons sit top right.
         Grip = new Border
         {
@@ -207,13 +207,12 @@ internal sealed class StepCard : GroupBorder
             };
 
             var failPanel = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
-            failPanel.Children.Add(Label("If this step fails"));
             failPanel.Children.Add(onFail);
             failPanel.Children.Add(Help("Stop is safest: later steps often depend on this one."));
 
             more = new Expander
             {
-                Header = "More",
+                Header = "If this step fails",
                 Content = failPanel,
                 Template = Fluent.ExpanderTemplate(Fluent.ChevronDown),
                 Margin = new Thickness(-10, 6, 0, 0),
@@ -414,8 +413,22 @@ internal sealed class StepCard : GroupBorder
     private static List<DropdownItem> ActionItems(BuilderContext context) =>
     [
         .. context.Groups.SelectMany(g => g.Actions.Select(a =>
-            new DropdownItem(a.Id, a.Title, a.Description, g.Name))),
+            new DropdownItem(a.Id, a.Title, a.Description, g.Name, Keywords: SearchWords(context, a)))),
     ];
+
+    /// <summary>What else an action is found by: its own words, and the apps and options it offers.</summary>
+    private static List<string> SearchWords(BuilderContext context, BuilderAction action) =>
+    [
+        .. action.Keywords,
+        .. action.Fields
+            .Where(f => f.Kind == BuilderFieldKind.App)
+            .SelectMany(f => context.AllApps.Where(a => CanUse(f, a)))
+            .Select(a => a.DisplayName),
+        .. action.Fields.SelectMany(f => f.Choices).Select(c => c.Label),
+    ];
+
+    private static bool CanUse(BuilderField field, BuilderApp app) =>
+        (!field.NeedsTargetableApp || app.CanTarget) && (!field.NeedsPathApp || app.TakesPath);
 
     /// <summary>
     /// Switch to another action: keep values for fields of the same name and kind, clear the rest.
@@ -551,19 +564,10 @@ internal sealed class StepCard : GroupBorder
                 dropdown.SelectedValue = ValueOf(field);
                 AutomationProperties.SetName(dropdown.Field, name);
 
-                var missing = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-                var missingText = new TextBlock { FontSize = 12, Foreground = Palette.Warning, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6, 0, 0, 0) };
-                missing.Children.Add(Fluent.Glyph(Fluent.Alert, 12, Palette.Warning));
-                missing.Children.Add(missingText);
+                var missing = new MissingApp();
 
-                void ShowMissing()
-                {
-                    var app = context.App(dropdown.SelectedValue);
-                    missing.Visibility = app is { IsInstalled: false } ? Visibility.Visible : Visibility.Collapsed;
-                    missingText.Text = app is null
-                        ? ""
-                        : $"{app.DisplayName} wasn't found on this PC. This step will fail until it's installed.";
-                }
+                void ShowMissing() =>
+                    missing.Show(context.App(dropdown.SelectedValue) is { IsInstalled: false } app ? app.DisplayName : null);
 
                 dropdown.Chosen += item =>
                 {
@@ -706,9 +710,20 @@ internal sealed class StepCard : GroupBorder
             case BuilderFieldKind.Choice when field.Choices.Count <= 3:
             {
                 var segmented = new Segmented(field.Choices, ValueOf(field), name);
-                segmented.Changed += v => Set(field.Name, v);
+                var missing = new MissingApp();
+
+                void ShowMissing(string? value) =>
+                    missing.Show(field.Choices.FirstOrDefault(c => c.Value == value) is { IsInstalled: false } app ? app.Label : null);
+
+                segmented.Changed += v =>
+                {
+                    Set(field.Name, v);
+                    ShowMissing(v);
+                };
                 segmented.LostKeyboardFocus += (_, _) => Visited(field.Name);
                 panel.Children.Add(segmented);
+                panel.Children.Add(missing);
+                ShowMissing(ValueOf(field));
                 focus = segmented.FocusTarget;
                 setError = e => segmented.BorderBrush = e ? Palette.Danger : Palette.Edge;
                 break;
@@ -778,8 +793,7 @@ internal sealed class StepCard : GroupBorder
     private List<DropdownItem> AppOptions(BuilderField field)
     {
         var offered = context.AllApps
-            .Where(a => !field.NeedsTargetableApp || a.CanTarget)
-            .Where(a => !field.NeedsPathApp || a.TakesPath)
+            .Where(a => CanUse(field, a))
             .Where(a => a.Name == ValueOf(field) || !context.IsReplaced(a))
             .ToList();
 
@@ -801,7 +815,10 @@ internal sealed class StepCard : GroupBorder
                     Description: repeated.Contains(a.DisplayName) ? a.Location : null,
                     Group: !a.IsInstalled ? "Not installed" : a.Location is null ? "Popular apps" : "More on this PC",
                     Note: a.IsInstalled ? null : "Not found on this PC",
-                    NoteInk: Palette.Warning)),
+                    NoteInk: Palette.Warning,
+
+                    // A known app's own name, such as vscode. A picked one's is made up by the app.
+                    Keywords: a.Location is null ? [a.Name] : null)),
         ];
     }
 
@@ -1093,6 +1110,29 @@ internal sealed class StepCard : GroupBorder
         Margin = new Thickness(6, 0, 0, 0),
         MaxWidth = 440,
     };
+
+    /// <summary>"Spotify wasn't found on this PC", under the field that chose it.</summary>
+    private sealed class MissingApp : DockPanel
+    {
+        private readonly TextBlock text = new() { FontSize = 12, Foreground = Palette.Warning, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6, 0, 0, 0) };
+
+        internal MissingApp()
+        {
+            Margin = new Thickness(0, 6, 0, 0);
+            Children.Add(Fluent.Glyph(Fluent.Alert, 12, Palette.Warning));
+            Children.Add(text);
+            Show(null);
+        }
+
+        /// <summary>Name the app that is missing, or null to say nothing.</summary>
+        internal void Show(string? app)
+        {
+            Visibility = app is null ? Visibility.Collapsed : Visibility.Visible;
+            text.Text = app is null
+                ? ""
+                : $"{app} wasn't found on this PC. This step will fail until it's installed.";
+        }
+    }
 
     private sealed record FieldSlot(StackPanel Error, TextBlock ErrorText, FrameworkElement Focus, Action<bool> SetError);
 }

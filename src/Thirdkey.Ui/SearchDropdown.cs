@@ -15,13 +15,15 @@ namespace Thirdkey.Ui;
 /// <param name="Group">The heading it sits under when nothing is typed, or null.</param>
 /// <param name="Note">A short note beside the title, such as "Not found on this PC", or null.</param>
 /// <param name="NoteInk">The note's colour.</param>
+/// <param name="Keywords">Other words it is found by. Never shown.</param>
 internal sealed record DropdownItem(
     string Value,
     string Title,
     string? Description = null,
     string? Group = null,
     string? Note = null,
-    Brush? NoteInk = null);
+    Brush? NoteInk = null,
+    IReadOnlyList<string>? Keywords = null);
 
 /// <summary>
 /// A field that looks like an input and opens a searchable list: the builder's action, app and
@@ -29,8 +31,8 @@ internal sealed record DropdownItem(
 /// </summary>
 /// <remarks>
 /// A <see cref="Popup"/>, not an overlay window: an overlay takes the foreground from the
-/// dashboard, and this is a part of the dashboard. Ranking is <see cref="FuzzyMatcher"/>'s, over
-/// title and description; this class only draws the result and handles the keys, the same split
+/// dashboard, and this is a part of the dashboard. Ranking is <see cref="WordSearch"/>'s; this
+/// class only draws the result and handles the keys, the same split
 /// as <see cref="PickerWindow"/>.
 /// </remarks>
 internal sealed class SearchDropdown : Border
@@ -505,13 +507,11 @@ internal sealed class SearchDropdown : Border
         }
         else
         {
-            // Title and description, ranked by Core. Positions past the title belong to the
-            // description, offset by the separating space.
-            var candidates = items.Select(i => $"{i.Title} {i.Description}").ToList();
+            var candidates = items.Select(i => new WordSearchItem(i.Title, i.Description, i.Keywords)).ToList();
 
-            foreach (var (index, result) in FuzzyMatcher.Rank(candidates, text))
+            foreach (var (index, positions) in WordSearch.Rank(candidates, text))
             {
-                AddRow(items[index], result.Positions, showGroup: true);
+                AddRow(items[index], positions, showGroup: true);
             }
         }
 
@@ -558,14 +558,11 @@ internal sealed class SearchDropdown : Border
 
     private void AddRow(DropdownItem item, IReadOnlyList<int> positions, bool showGroup)
     {
-        var titleLength = item.Title.Length;
-
         var top = new Grid();
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var title = Fluent.Highlighted(
-            item.Title, [.. positions.Where(p => p < titleLength)], Palette.Text, 13);
+        var title = Fluent.Highlighted(item.Title, positions, Palette.Text, 13);
         top.Children.Add(title);
 
         var right = item.Note ?? (showGroup ? item.Group : null);
@@ -590,11 +587,7 @@ internal sealed class SearchDropdown : Border
 
         if (item.Description is { Length: > 0 } description)
         {
-            stack.Children.Add(Fluent.Highlighted(
-                description,
-                [.. positions.Where(p => p > titleLength).Select(p => p - titleLength - 1)],
-                Palette.Muted,
-                11.5));
+            stack.Children.Add(Fluent.Highlighted(description, [], Palette.Muted, 11.5));
         }
 
         var row = new ListBoxItem { Content = stack, Focusable = false };

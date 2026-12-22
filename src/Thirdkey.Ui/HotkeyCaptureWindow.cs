@@ -85,8 +85,8 @@ internal sealed class HotkeyCaptureWindow : Window
         {
             // Said plainly rather than buried, because it is the one thing this window cannot
             // find out. See the availability caveat in the Phase 0 notes.
-            Text = "A combination held by a low-level keyboard hook — some AutoHotkey scripts, "
-                 + "push-to-talk — looks free here and then never fires.",
+            Text = "If the hotkey does nothing after you save, another app is already using these "
+                 + "keys. Choose different ones.",
             Foreground = Palette.Muted,
             FontSize = Fluent.Type.Caption,
             TextWrapping = TextWrapping.Wrap,

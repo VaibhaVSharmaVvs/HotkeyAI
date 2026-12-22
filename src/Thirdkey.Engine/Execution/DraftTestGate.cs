@@ -223,7 +223,7 @@ public sealed class DraftTestGate(
         using var allowed = trials?.Allow(run.Picked);
 
         var attempt = await runner
-            .RunAsync("unsaved draft", run.Plan, "test before saving", watcher, remember: false, stop)
+            .RunAsync("unsaved draft", run.Plan, "test before saving", watcher, stop)
             .ConfigureAwait(false);
 
         if (attempt.Refusal is { } refusal)

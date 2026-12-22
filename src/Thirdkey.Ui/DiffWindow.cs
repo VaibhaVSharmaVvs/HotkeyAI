@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Media;
 using Thirdkey.Core.Diff;
 
@@ -14,20 +13,27 @@ namespace Thirdkey.Ui;
 /// worth answering is not "is this reasonable?" but "what did it change?", and those have very
 /// different answers when a model has quietly dropped a step. Only the second one catches it.
 /// <para>
-/// Used for both directions this can happen — a repaired plan arriving from Claude Code, and an
-/// old version being put back — because they are the same review with the arguments swapped.
+/// Used for both directions this can happen, an edited plan being pasted in and an old version being
+/// put back, because they are the same review with the arguments swapped. The words come first and
+/// the exact text is one click behind them.
 /// </para>
 /// </remarks>
 internal sealed class DiffWindow : Window
 {
     private DiffWindow(
-        string title, string before, string after, string actionLabel, Func<string?> onAccept)
+        string title,
+        string before,
+        string after,
+        IReadOnlyList<string>? changes,
+        string actionLabel,
+        Func<string?> onAccept)
     {
         Title = title;
         Width = 920;
         Height = 720;
         Icon = TrayIcon.WindowIcon();
         Fluent.Chrome(this);
+        Fluent.CloseOnEscape(this);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         var diff = LineDiff.Between(before, after);
@@ -41,32 +47,30 @@ internal sealed class DiffWindow : Window
         var top = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
         top.Children.Add(Fluent.Heading(title));
 
-        // The headline a reviewer reads first: "+2 −1" on a repair is reassuring, "+40 −38" means
-        // the plan was rewritten rather than fixed, and that is worth knowing before reading it.
-        var summary = new TextBlock
+        var words = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+
+        foreach (var change in changes ?? ["This version can't be described in words. Read the exact text below."])
         {
-            Foreground = Palette.Muted,
-            FontSize = Fluent.Type.Body,
-            Margin = new Thickness(0, 8, 0, 0),
+            var line = Fluent.Body(change);
+            line.Margin = new Thickness(0, 0, 0, 4);
+            words.Children.Add(line);
+        }
+
+        if (changes is { Count: 0 })
+        {
+            words.Children.Add(Fluent.Body("Nothing in it is different."));
+        }
+
+        var wordScroller = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            MaxHeight = 260,
+            Content = words,
         };
 
-        summary.Inlines.Add(new Run($"+{added} ")
-        {
-            Foreground = Palette.Good,
-            FontWeight = FontWeights.SemiBold,
-        });
-
-        summary.Inlines.Add(new Run($"−{removed}")
-        {
-            Foreground = Palette.Danger,
-            FontWeight = FontWeights.SemiBold,
-        });
-
-        summary.Inlines.Add(new Run(added == 0 && removed == 0
-            ? "   ·   identical"
-            : "   ·   read this before accepting it"));
-
-        top.Children.Add(summary);
+        wordScroller.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), Fluent.SlimScrollBar());
+        top.Children.Add(wordScroller);
         Grid.SetRow(top, 0);
         layout.Children.Add(top);
 
@@ -80,7 +84,7 @@ internal sealed class DiffWindow : Window
         var scroller = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Padding = new Thickness(8),
             Content = lines,
         };
@@ -90,8 +94,27 @@ internal sealed class DiffWindow : Window
 
         var card = Fluent.Card(scroller);
         card.ClipToBounds = true;
+        card.Visibility = changes is null ? Visibility.Visible : Visibility.Collapsed;
         Grid.SetRow(card, 1);
         layout.Children.Add(card);
+
+        if (changes is not null)
+        {
+            // A button rather than an expander: the text then fills the window and scrolls by itself.
+            var show = $"Show the exact text (+{added} \u2212{removed} lines)";
+            Button? exact = null;
+            exact = Fluent.LinkButton(show, () =>
+            {
+                var open = card.Visibility != Visibility.Visible;
+                var label = open ? "Hide the exact text" : show;
+                card.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+                ((TextBlock)exact!.Content).Text = label;
+                System.Windows.Automation.AutomationProperties.SetName(exact, label);
+            });
+            exact.HorizontalAlignment = HorizontalAlignment.Left;
+            exact.Margin = new Thickness(0, 8, 0, 0);
+            top.Children.Add(exact);
+        }
 
         var said = new TextBlock
         {
@@ -129,6 +152,7 @@ internal sealed class DiffWindow : Window
     /// <param name="title">Caption.</param>
     /// <param name="before">The version being replaced.</param>
     /// <param name="after">The version being proposed.</param>
+    /// <param name="changes">The changes in words, or null if they could not be worked out.</param>
     /// <param name="actionLabel">What the accept button says.</param>
     /// <param name="onAccept">Applies the change. Returns null on success, or the reason not to.</param>
     internal static bool Show(
@@ -136,10 +160,11 @@ internal sealed class DiffWindow : Window
         string title,
         string before,
         string after,
+        IReadOnlyList<string>? changes,
         string actionLabel,
         Func<string?> onAccept)
     {
-        var window = new DiffWindow(title, before, after, actionLabel, onAccept) { Owner = owner };
+        var window = new DiffWindow(title, before, after, changes, actionLabel, onAccept) { Owner = owner };
         return window.ShowDialog() == true;
     }
 
@@ -160,7 +185,7 @@ internal sealed class DiffWindow : Window
             Foreground = ink,
             FontFamily = Fluent.MonoFont,
             FontSize = Fluent.Type.Caption,
-            TextWrapping = TextWrapping.NoWrap,
+            TextWrapping = TextWrapping.Wrap,
         };
 
         return new Border

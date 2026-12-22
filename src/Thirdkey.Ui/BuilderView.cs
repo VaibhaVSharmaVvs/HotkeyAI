@@ -50,6 +50,13 @@ internal sealed class BuilderView : Grid
     private readonly ChordField chord;
     private readonly StackPanel hotkeyError;
     private readonly TextBlock hotkeyErrorText;
+    private readonly TextBlock sameName = Small("");
+    private readonly TextBlock hotkeyNote = Small(
+        "If the hotkey does nothing after you save, another app is already using these keys. Choose "
+        + "different ones.");
+
+    /// <summary>The names of the other automations, as they were when this opened.</summary>
+    private readonly HashSet<string> otherNames;
     private readonly TextBlock counter = new() { FontSize = 12, Foreground = Palette.Muted, VerticalAlignment = VerticalAlignment.Bottom };
     private readonly Border overLimit;
     private readonly StackPanel overLimitLines;
@@ -98,7 +105,7 @@ internal sealed class BuilderView : Grid
     private bool tested;
 
     /// <summary>The last test's failure, and the draft it happened to.</summary>
-    private (string Snapshot, int? Step, string Reason)? testFailure;
+    private (string Snapshot, int? Step, string Said)? testFailure;
     private bool dirty;
 
     private StepCard? dragging;
@@ -128,6 +135,7 @@ internal sealed class BuilderView : Grid
         hotkeyError = ErrorSlot(out hotkeyErrorText);
 
         limit = SafeLimit();
+        otherNames = OtherNames();
 
         Margin = new Thickness(20);
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -182,7 +190,15 @@ internal sealed class BuilderView : Grid
         AutomationProperties.SetName(nameBox, "Name");
         form.Children.Add(Placeholder(nameBox, "e.g. Music"));
         form.Children.Add(nameError);
-        nameBox.TextChanged += (_, _) => Edited();
+        sameName.Foreground = Palette.Warning;
+        AutomationProperties.SetLiveSetting(sameName, AutomationLiveSetting.Polite);
+        form.Children.Add(sameName);
+        nameBox.TextChanged += (_, _) =>
+        {
+            ShowSameName();
+            Edited();
+        };
+        ShowSameName();
         nameBox.LostKeyboardFocus += (_, _) =>
         {
             nameTouched = true;
@@ -197,7 +213,11 @@ internal sealed class BuilderView : Grid
             chord.SetChord(keys);
         }
 
-        chord.Changed += Edited;
+        chord.Changed += () =>
+        {
+            ShowHotkeyNote();
+            Edited();
+        };
         form.Children.Add(chord);
         form.Children.Add(hotkeyError);
 
@@ -206,9 +226,8 @@ internal sealed class BuilderView : Grid
             form.Children.Add(Small("Until you save, this hotkey runs the saved version."));
         }
 
-        form.Children.Add(Small(
-            "A hotkey held by another app's keyboard hook (some AutoHotkey scripts, push-to-talk) "
-            + "looks free here and then never fires."));
+        form.Children.Add(hotkeyNote);
+        ShowHotkeyNote();
 
         var stepsLabel = new Grid { Margin = new Thickness(0, 18, 0, 8) };
         stepsLabel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -271,9 +290,12 @@ internal sealed class BuilderView : Grid
         pane.Children.Add(paneDetail);
         pane.Children.Add(new TextBlock
         {
-            Text = "Nothing runs until you test or save it.",
+            Text = fileName is null
+                ? "Nothing runs until you test or save it."
+                : "Your changes don't run until you test or save them.",
             FontSize = Fluent.Type.Caption,
             Foreground = Palette.Muted,
+            TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 14, 0, 0),
         });
 
@@ -375,6 +397,65 @@ internal sealed class BuilderView : Grid
     /// <summary>Put focus where the builder starts: the name.</summary>
     internal void FocusStart() => Dispatcher.BeginInvoke(
         new Action(() => nameBox.Focus()), DispatcherPriority.Input);
+
+    /// <summary>Go to the step that failed in the last run, and mark it until something is changed.</summary>
+    internal void GoToFailedStep(int index)
+    {
+        testFailure = (Snapshot(Draft()), index, "This step didn't work in the last run.");
+        GoToStep(index);
+        Schedule();
+    }
+
+    /// <summary>Go to a step, counted from zero. Does nothing if there is no such step.</summary>
+    internal void GoToStep(int index)
+    {
+        if (index < 0 || index >= cards.Count)
+        {
+            return;
+        }
+
+        // After layout, or there is nowhere to scroll to yet.
+        Dispatcher.BeginInvoke(
+            new Action(() =>
+            {
+                if (index < cards.Count)
+                {
+                    cards[index].BringIntoView();
+                    cards[index].FirstControl.Focus();
+                }
+            }),
+            DispatcherPriority.Input);
+    }
+
+    private HashSet<string> OtherNames()
+    {
+        try
+        {
+            return host.Load()
+                .Where(e => !string.Equals(e.FileName, fileName, StringComparison.OrdinalIgnoreCase))
+                .Select(e => e.Name.Trim())
+                .ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+        }
+#pragma warning disable CA1031 // Only a hint depends on this; the form must still open.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            UiThread.Report?.Invoke($"Builder: could not read the other names: {ex.Message}");
+            return [];
+        }
+    }
+
+    /// <summary>A hint, not an error: two automations may share a name, and are then hard to tell apart.</summary>
+    private void ShowSameName()
+    {
+        var name = nameBox.Text.Trim();
+        var taken = otherNames.Contains(name);
+        sameName.Visibility = taken ? Visibility.Visible : Visibility.Collapsed;
+        sameName.Text = taken ? $"You already have an automation called \u201c{name}\u201d." : "";
+    }
+
+    private void ShowHotkeyNote() =>
+        hotkeyNote.Visibility = chord.Chord is { Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Say why the user was brought here, above the form.</summary>
     internal void ShowNotice(string message)
@@ -494,7 +575,7 @@ internal sealed class BuilderView : Grid
 
         var body = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
         body.Children.Add(text);
-        body.Children.Add(StepList([.. preview.Steps.Select(s => s.Summary)]));
+        body.Children.Add(Fluent.StepList([.. preview.Steps.Select(s => s.Summary)]));
         body.Children.Add(Fluent.Caption(preview.Tested
             ? "You tested this version."
             : "You haven't tested this version, so the list will show it as \u201cNot tested\u201d."));
@@ -930,11 +1011,11 @@ internal sealed class BuilderView : Grid
         paneChecked.Visibility = checkable > 0 ? Visibility.Visible : Visibility.Collapsed;
         paneChecked.Text = checkedCount == checkable
             ? (checkable == 1
-                ? "The app checks that this step worked."
-                : "The app checks that each of these steps worked.")
+                ? "The app will check that this step worked."
+                : "The app will check that each of these steps worked.")
             : checkedCount == 0
                 ? "The app can't check whether these steps worked. Use Test to see for yourself."
-                : $"The app checks {checkedCount} of these {checkable} steps. Use Test to see the rest work.";
+                : $"The app will check {checkedCount} of these steps. Use Test to see the rest work.";
 
         paneDetail.Visibility = preview.Rendered is null ? Visibility.Collapsed : Visibility.Visible;
         paneDetailText.Text = preview.Rendered ?? "";
@@ -1125,7 +1206,13 @@ internal sealed class BuilderView : Grid
 
             if (!result.Stopped)
             {
-                testFailure = (Snapshot(draft), result.FailedStep, result.Reason ?? "The log has the details.");
+                var reason = result.Reason ?? "The log has the details.";
+                testFailure = (
+                    Snapshot(draft),
+                    result.FailedStep,
+                    result.FailedStep is null
+                        ? $"The test didn't finish: {reason}"
+                        : $"This step didn't work in the test: {reason}");
             }
 
             RefreshPreview();
@@ -1156,12 +1243,12 @@ internal sealed class BuilderView : Grid
 
         if (failure.Step is { } step && step < cards.Count)
         {
-            cards[step].ShowCardError($"This step didn't work in the test: {failure.Reason}");
+            cards[step].ShowCardError(failure.Said);
             cards[step].BringIntoView();
         }
         else
         {
-            errorLines.Children.Add(Fluent.BannerLine($"The test didn't finish: {failure.Reason}"));
+            errorLines.Children.Add(Fluent.BannerLine(failure.Said));
             errorBanner.Visibility = Visibility.Visible;
         }
 
@@ -1176,7 +1263,7 @@ internal sealed class BuilderView : Grid
         var body = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
         body.Children.Add(Fluent.Body(
             $"This runs for real, once. What it does can't be undone.{PickedAppLines(draft)}"));
-        body.Children.Add(StepList(offer.Steps));
+        body.Children.Add(Fluent.StepList(offer.Steps));
         body.Children.Add(Fluent.Caption(
             "This window moves out of the way first. "
             + (fileName is null
@@ -1200,25 +1287,6 @@ internal sealed class BuilderView : Grid
         window.Loaded += (_, _) => cancel.Focus();
         window.ShowDialog();
         return start;
-    }
-
-    /// <summary>The steps, numbered, one per line, scrolling when there are many.</summary>
-    private static ScrollViewer StepList(IReadOnlyList<string> steps)
-    {
-        var lines = new StackPanel();
-
-        for (var i = 0; i < steps.Count; i++)
-        {
-            var line = Fluent.Body($"{i + 1}. {steps[i]}");
-            line.TextWrapping = TextWrapping.Wrap;
-            line.Margin = new Thickness(0, 0, 0, 4);
-            lines.Children.Add(line);
-        }
-
-        var scroller = Scroller(lines);
-        scroller.MaxHeight = 260;
-        scroller.Margin = new Thickness(0, 12, 0, 12);
-        return scroller;
     }
 
     private void Save()

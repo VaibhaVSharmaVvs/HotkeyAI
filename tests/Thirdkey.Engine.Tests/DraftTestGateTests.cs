@@ -21,7 +21,6 @@ public sealed class DraftTestGateTests
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
 
     private readonly FakeDesktop desktop = new();
-    private readonly List<string> remembered = [];
     private readonly AutomationRunner runner;
     private readonly DraftTestGate gate;
     private PanicKeyState panic = PanicKeyState.Live;
@@ -31,8 +30,7 @@ public sealed class DraftTestGateTests
         runner = new AutomationRunner(
             new PlanExecutor(desktop, new PathGuard(Policy.AllowedRoots)),
             _ => { },
-            _ => { },
-            (name, _) => remembered.Add(name));
+            _ => { });
         gate = new DraftTestGate(runner, () => panic, Policy);
     }
 
@@ -306,13 +304,5 @@ public sealed class DraftTestGateTests
         Assert.False((await gate.RunAsync(permit.Ticket!)).Succeeded);
 
         Assert.Null(gate.Confirm(permit.Ticket!));
-    }
-
-    [Fact]
-    public async Task ATestIsNotRecordedAsTheLastRunOfAnySavedAutomation()
-    {
-        await gate.RunAsync(Offer(Form(Play)).Ticket!);
-
-        Assert.Empty(remembered);
     }
 }

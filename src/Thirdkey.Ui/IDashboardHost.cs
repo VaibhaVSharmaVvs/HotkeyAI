@@ -11,6 +11,8 @@ namespace Thirdkey.Ui;
 /// <param name="IsLive">Enabled, approved, valid, and holding its hotkey right now.</param>
 /// <param name="NeedsApproval">True when reading and approving is what unblocks it.</param>
 /// <param name="Preview">The rendered plan, shown before approving.</param>
+/// <param name="Steps">What it does, one plain line per step. Empty if it cannot be read.</param>
+/// <param name="Summary">The same on one line.</param>
 /// <param name="LastRun">A short description of the last run, or null if it has not run.</param>
 /// <param name="Health">The user's verdict on whether it works.</param>
 /// <param name="HealthNote">What they said was wrong, if they said anything.</param>
@@ -30,6 +32,8 @@ public sealed record DashboardEntry(
     bool IsLive,
     bool NeedsApproval,
     string Preview,
+    IReadOnlyList<string> Steps,
+    string Summary,
     string? LastRun = null,
     HealthState Health = HealthState.Untested,
     string? HealthNote = null,
@@ -60,18 +64,41 @@ public enum HealthState
 /// <summary>One past version of a plan, for the history list.</summary>
 /// <param name="Id">Opaque identifier, passed back to read or restore it.</param>
 /// <param name="When">When this content was first seen.</param>
-/// <param name="Summary">A short description for the list, such as when and how big.</param>
+/// <param name="Summary">When that was, for the list.</param>
 /// <param name="IsCurrent">True if this is what is on disk right now.</param>
-public sealed record PlanVersionInfo(string Id, DateTimeOffset When, string Summary, bool IsCurrent);
+/// <param name="Changes">
+/// What it changed from the version before it, one line each. Null for the first version kept, or
+/// when the two cannot be compared.
+/// </param>
+/// <param name="IsFirst">True for the oldest version kept.</param>
+public sealed record PlanVersionInfo(
+    string Id,
+    DateTimeOffset When,
+    string Summary,
+    bool IsCurrent,
+    IReadOnlyList<string>? Changes = null,
+    bool IsFirst = false);
 
-/// <summary>What happened the last time an automation ran.</summary>
-/// <param name="When">When it ran.</param>
-/// <param name="Succeeded">Whether it finished without failing.</param>
-/// <param name="Unverified">How many actions ran without the engine confirming any effect.</param>
-/// <param name="Transcript">The execution log, verbatim.</param>
-/// <param name="Problem">Why it did not finish, in plain words, when that is known.</param>
-public sealed record RunRecord(
-    DateTimeOffset When, bool Succeeded, int Unverified, string Transcript, string? Problem = null);
+/// <summary>How an automation's last run went, for the Repair window.</summary>
+/// <param name="When">When it ended, such as "5 min ago".</param>
+/// <param name="Succeeded">Whether it got to the end.</param>
+/// <param name="Stopped">Whether the person ended it.</param>
+/// <param name="Problem">Why it did not finish, in plain words, or null.</param>
+/// <param name="FailedStep">The zero-based step it stopped at, or null if not known.</param>
+/// <param name="SkippedSteps">Zero-based steps that failed and were set to keep going.</param>
+/// <param name="Steps">The automation's steps as they are now, with how far each can be checked.</param>
+/// <param name="StepsChanged">Whether the steps were changed since, so step numbers may not match.</param>
+/// <param name="Transcript">The execution log. Empty for a run from before the app last started.</param>
+public sealed record RunReport(
+    string When,
+    bool Succeeded,
+    bool Stopped,
+    string? Problem,
+    int? FailedStep,
+    IReadOnlyList<int> SkippedSteps,
+    IReadOnlyList<StepPreview> Steps,
+    bool StepsChanged,
+    string Transcript);
 
 /// <summary>What deleting an automation did.</summary>
 /// <param name="Problem">Why it was not deleted, or null if it was.</param>
@@ -103,8 +130,9 @@ public enum StepMood
 /// <summary>One line of a run as it happens.</summary>
 /// <param name="Time">Clock time, for the timestamped transcript.</param>
 /// <param name="Text">The line itself.</param>
-/// <param name="Mood">How to colour it.</param>
-public sealed record RunStep(string Time, string Text, StepMood Mood);
+/// <param name="Mood">How to colour the result.</param>
+/// <param name="Result">How it ended, or null while it runs.</param>
+public sealed record RunStep(string Time, string Text, StepMood Mood, string? Result = null);
 
 /// <summary>How a test run ended.</summary>
 /// <param name="Succeeded">True only if every action completed and no postcondition failed.</param>
@@ -168,7 +196,8 @@ public enum BuilderFieldKind
 /// <summary>One option of a choice field.</summary>
 /// <param name="Value">What to put in <see cref="BuilderStep.Values"/>.</param>
 /// <param name="Label">What to show.</param>
-public sealed record BuilderChoice(string Value, string Label);
+/// <param name="IsInstalled">False if this is an app that was not found on this PC.</param>
+public sealed record BuilderChoice(string Value, string Label, bool IsInstalled = true);
 
 /// <summary>One field of an action's form.</summary>
 /// <param name="Name">Key into <see cref="BuilderStep.Values"/>, and into <see cref="DraftProblem.Field"/>.</param>
@@ -200,8 +229,13 @@ public sealed record BuilderField(
 /// <param name="Title">What the picker shows, such as "Open an app".</param>
 /// <param name="Description">One line under the title.</param>
 /// <param name="Fields">The form, in display order. Empty for actions that need no target.</param>
+/// <param name="Keywords">Other words the picker's search finds it by. Never shown.</param>
 public sealed record BuilderAction(
-    string Id, string Title, string Description, IReadOnlyList<BuilderField> Fields);
+    string Id,
+    string Title,
+    string Description,
+    IReadOnlyList<BuilderField> Fields,
+    IReadOnlyList<string> Keywords);
 
 /// <summary>A heading in the action picker and the actions under it, in display order.</summary>
 public sealed record BuilderActionGroup(string Name, IReadOnlyList<BuilderAction> Actions);
@@ -425,6 +459,10 @@ public interface IDashboardHost : IDraftTester
     /// <summary>The plan exactly as it is on disk right now.</summary>
     string? ReadCurrent(string fileName);
 
+    /// <summary>What changed between two versions of a plan, one plain line each.</summary>
+    /// <returns>Null if either cannot be read. Empty if they are the same.</returns>
+    IReadOnlyList<string>? DescribeChanges(string before, string after);
+
     /// <summary>
     /// Put a past version back.
     /// </summary>
@@ -435,8 +473,8 @@ public interface IDashboardHost : IDraftTester
     /// The automation a pasted plan would collide with, or null if it would be new.
     /// </summary>
     /// <remarks>
-    /// Asked before saving, so a repaired plan coming back from a model is offered as a reviewable
-    /// replacement rather than refused for having the same name as the thing it repairs.
+    /// Asked before saving, so an edited plan is offered as a reviewable
+    /// replacement rather than refused for having the same name as the one it came from.
     /// </remarks>
     string? ExistingFileFor(string json);
 
@@ -456,15 +494,8 @@ public interface IDashboardHost : IDraftTester
     /// </remarks>
     void SetHealth(string fileName, HealthState state, string? note);
 
-    /// <summary>
-    /// What happened the last time this automation ran, or null if it has not run.
-    /// </summary>
-    /// <remarks>
-    /// Held in memory only. A run that happened before the agent was last started is in the log
-    /// file, but reading a transcript back out of a text log means parsing it, and a repair
-    /// prompt built from a misparsed log is worse than one that admits it has nothing.
-    /// </remarks>
-    RunRecord? LastRun(string fileName);
+    /// <summary>How this automation's last run went, or null if it has not run.</summary>
+    RunReport? LastRun(string fileName);
 
     /// <summary>
     /// Why this automation cannot be test-run right now, or null if it can.
@@ -497,13 +528,6 @@ public interface IDashboardHost : IDraftTester
     /// </remarks>
     Task<TestRunResult> TestRunAsync(
         string fileName, IProgress<RunStep> steps, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// The prompt to paste into Claude Code to get a broken automation fixed.
-    /// </summary>
-    /// <param name="fileName">Which automation.</param>
-    /// <param name="complaint">What the user says went wrong.</param>
-    string BuildRepairPrompt(string fileName, string complaint);
 
     /// <summary>
     /// Release every hotkey until the returned handle is disposed.

@@ -349,7 +349,7 @@ internal sealed class StepBadge : Border
     }
 }
 
-/// <summary>Whether the engine can confirm a step worked: "✓ Checked", "Can't be checked", or nothing.</summary>
+/// <summary>Whether the app will be able to tell that a step worked. Nothing has run yet.</summary>
 internal sealed class VerifyBadge : StackPanel
 {
     private readonly TextBlock glyph;
@@ -358,7 +358,7 @@ internal sealed class VerifyBadge : StackPanel
     internal VerifyBadge()
     {
         Orientation = Orientation.Horizontal;
-        glyph = Fluent.Glyph(Fluent.Tick, 12, Palette.Good);
+        glyph = Fluent.Glyph(Fluent.Tick, 12, Palette.Muted);
         text = new TextBlock { FontSize = Fluent.Type.Caption, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
         Children.Add(glyph);
         Children.Add(text);
@@ -366,20 +366,20 @@ internal sealed class VerifyBadge : StackPanel
     }
 
     /// <summary>
-    /// Show a step's check. Green for what the machine confirms; the user no longer marks
-    /// automations as working, so green means one thing.
+    /// Show a step's check. Never green: that is for something that has been checked, and this is
+    /// said before the step runs.
     /// </summary>
     internal void Show(StepCheck check)
     {
         (string? code, string? label, Brush ink, string? tip) = check switch
         {
-            StepCheck.Verified => (Fluent.Tick, "Checked", Palette.Good,
+            StepCheck.Verified => (Fluent.Tick, "Will be checked when it runs", Palette.Muted,
                 "After this step runs, the app checks that it worked."),
-            StepCheck.PartlyVerified => (Fluent.Tick, "Partly checked", Palette.Good,
+            StepCheck.PartlyVerified => (Fluent.Tick, "Part of it will be checked when it runs", Palette.Muted,
                 "The app checks part of this step after it runs, but not all of it."),
             StepCheck.Unverified => (Fluent.Info, "Can't be checked", Palette.Muted,
-                "The app runs this step but can't tell whether it worked — there is nothing it "
-                + "can look at afterwards. Use Test to see for yourself."),
+                "The app runs this step but can't tell whether it worked, because there is "
+                + "nothing it can look at afterwards. Use Test to see for yourself."),
             _ => ((string?)null, (string?)null, (Brush)Palette.Muted, (string?)null),
         };
 

@@ -5,10 +5,10 @@ using System.Windows.Controls;
 namespace Thirdkey.Ui;
 
 /// <summary>
-/// Settings: for now, the maximum number of steps an automation built in the builder may have.
+/// Settings: whether Thirdkey starts with Windows, and how many steps an automation may have.
 /// </summary>
 /// <remarks>
-/// Applies as you change it, like the Start at login switch; there is no Save. The bounds are the
+/// Applies as you change it; there is no Save. The bounds are the
 /// host's, and the host refuses anything outside them, so the dialog only clamps to what it was
 /// told.
 /// </remarks>
@@ -38,6 +38,8 @@ internal static class SettingsDialog
 
         var layout = new StackPanel { Margin = new Thickness(24) };
         layout.Children.Add(Fluent.Heading("Settings"));
+
+        layout.Children.Add(StartAtLogin(host));
 
         layout.Children.Add(new TextBlock
         {
@@ -125,5 +127,57 @@ internal static class SettingsDialog
         window.Content = layout;
         window.Loaded += (_, _) => stepper.Box.Focus();
         window.ShowDialog();
+    }
+
+    private static StackPanel StartAtLogin(IDashboardHost host)
+    {
+        var said = Fluent.Caption("");
+        said.Margin = new Thickness(0, 6, 0, 0);
+        said.Foreground = Palette.Danger;
+        said.Visibility = Visibility.Collapsed;
+
+        System.Windows.Controls.Primitives.ToggleButton? toggle = null;
+        toggle = Fluent.Switch(host.AutostartEnabled, on =>
+        {
+            // Also raised by putting the switch back below.
+            if (on == host.AutostartEnabled)
+            {
+                return;
+            }
+
+            host.AutostartEnabled = on;
+
+            // Read back rather than trusted: Windows can refuse.
+            var took = host.AutostartEnabled == on;
+            said.Text = took ? "" : "Windows didn't allow the change. The log has the details.";
+            said.Visibility = took ? Visibility.Collapsed : Visibility.Visible;
+
+            if (!took)
+            {
+                toggle!.IsChecked = !on;
+            }
+        });
+
+        System.Windows.Automation.AutomationProperties.SetName(toggle, "Start at login");
+
+        var row = new Grid { Margin = new Thickness(0, 20, 0, 0) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var text = new StackPanel();
+        text.Children.Add(Fluent.Section("Start at login"));
+        var help = Fluent.Caption("Hotkeys only work while Thirdkey is running.");
+        help.Margin = new Thickness(0, 4, 16, 0);
+        text.Children.Add(help);
+        row.Children.Add(text);
+
+        var control = Fluent.LabelledSwitch(toggle);
+        Grid.SetColumn(control, 1);
+        row.Children.Add(control);
+
+        var section = new StackPanel();
+        section.Children.Add(row);
+        section.Children.Add(said);
+        return section;
     }
 }
