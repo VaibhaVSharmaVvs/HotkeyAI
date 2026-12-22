@@ -54,7 +54,8 @@ is the readable summary of the same thing.
   a last resort — it cannot reach elevated windows and fails *silently* there.
 - **Prefer `app` over `path`** on `launch_process`. Naming a logical application lets the engine
   resolve the executable from its registry, which is what makes a plan survive machine changes
-  and app updates.
+  and app updates. A name ending in 32 hex digits is an app someone picked on their own PC. It works
+  only there, so never write one into an example.
 - **Add an `expect` wherever it is meaningful.** An action with no postcondition is reported to
   the user as unverified. Only five checks are verifiable — see `Postcondition` in the schema.
   Don't invent verification that isn't real.

@@ -63,6 +63,14 @@ would have let saving approve it. The code refuses, and that should stay.
 **Changing only the hotkey in the app keeps the approval.** The app made that edit and knows
 nothing else changed. Restoring an old version does need approval again.
 
+**A picked app is named by what it starts.** The name in the plan ends in a fingerprint of the path
+or Store ID and the shortcut's options, and is calculated each time the list is read. A plain name
+would let anyone who can edit the list redirect an approved hotkey. The cost is that an app which
+moves to a new folder must be chosen again.
+
+**A picked app's process name is not used as proof that it opened.** It is only a guess from the file
+name. A wrong guess would fail a step on a PC where the app opened perfectly.
+
 **The folder watcher can only ask.** A dropped file is noticed and offered for review. It never
 runs on its own.
 
@@ -148,6 +156,10 @@ hotkeys, and the tray icon on light and dark taskbars at 100% and 150% scaling.
 
 ## Known limits
 
+- Store apps can be opened, but not with a file or folder. Most cannot be switched to or closed
+  either, because their windows belong to a shared Windows process.
+- Older Windows Installer shortcuts are missing from the app list, because they point at an icon
+  file instead of the program. Browse works for them.
 - Typing into an elevated window is refused. That it would otherwise fail silently was never
   observed.
 - Multi-monitor moves have been run on one display only.

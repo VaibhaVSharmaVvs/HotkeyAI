@@ -5,7 +5,7 @@ namespace Thirdkey.Core.Catalog;
 /// <summary>How the builder should ask for a field's value.</summary>
 public enum FieldKind
 {
-    /// <summary>A logical application from <see cref="CatalogApps"/>.</summary>
+    /// <summary>A logical application from <see cref="CatalogApps"/>, or one the user picked.</summary>
     App,
 
     /// <summary>An absolute path to a folder.</summary>
@@ -71,9 +71,16 @@ public sealed record FieldDefinition(string Name, string Label, FieldKind Kind)
 
     /// <summary>
     /// For an <see cref="FieldKind.App"/> field: only apps whose process the engine can name are
-    /// usable, because the step targets the app's window or process rather than launching it.
+    /// usable, because the step targets the app's window or process rather than launching it. For a
+    /// <see cref="FieldKind.Bool"/> field: it can only be on for such an app.
     /// </summary>
     public bool NeedsProcess { get; init; }
+
+    /// <summary>
+    /// For an <see cref="FieldKind.App"/> field: the step hands the app a file or folder, which a
+    /// picked Store app cannot be given.
+    /// </summary>
+    public bool TakesPath { get; init; }
 }
 
 /// <summary>Which part of a compiled primitive a form field produced.</summary>

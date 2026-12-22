@@ -20,6 +20,9 @@ namespace Thirdkey.Windows;
 /// </remarks>
 public static class AgentStore
 {
+    /// <summary>The apps the user picked on this PC. Declared first: the policy below reads it.</summary>
+    public static PickedAppStore PickedApps { get; } = new(AgentPaths.PickedApps);
+
     /// <summary>
     /// The policy the agent runs under.
     /// </summary>
@@ -31,6 +34,7 @@ public static class AgentStore
     public static PolicyOptions Policy { get; } = PolicyOptions.Default with
     {
         AllowedRoots = [Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)],
+        PickedApps = PickedApps,
     };
 
     /// <summary>Open the version history over the agent's files.</summary>

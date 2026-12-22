@@ -82,7 +82,13 @@ appears **under that field** and that the step badge turns red.
 
 | ID | Pri | Field kind (entry) | Steps | Expected |
 |---|---|---|---|---|
-| BLD-FLD-01 | P1 | App (*Open an app*) | Open the picker. Type "spo". Pick Spotify. Then pick an app shown as not installed | The list is the logical apps, sorted by display name. Installed apps are marked. An uninstalled app can be chosen but is marked as missing |
+| BLD-FLD-01 | P1 | App (*Open an app*) | Open the picker. Type "spo". Pick Spotify. Then pick an app shown as not installed | Three groups: *Popular apps*, *More on this PC*, *Not installed*. More apps appear shortly after it opens. An uninstalled app can be chosen but is marked as missing |
+| BLD-FLD-01a | P0 | App | Compare the picker with the Start menu. Pick a desktop app that is not a popular one, save, press the hotkey | Desktop and Store apps are both listed, none twice. The approval box shows the program's location. The app opens |
+| BLD-FLD-01b | P0 | App | Pick a Store app, such as Calculator. Save, press the hotkey | *Wait until it's ready* switches itself off. The app opens in front. It is not offered in *Open a file or folder in an app* or *Close an app* |
+| BLD-FLD-01c | P0 | App | Browse to `cmd.exe`, to a program in Downloads, and to one on a mapped network drive | Each is refused with a reason, and nothing is selected |
+| BLD-FLD-01d | P1 | App | Make hotkeys for Slack, Discord and Spotify. Let each app update itself, then press the hotkeys | They still open. If one does not, note its path before and after |
+| BLD-FLD-01e | P0 | App | Copy a plan that opens a picked app to another PC, or another Windows account | It is refused, and the message says how to add the app |
+| BLD-FLD-01f | P1 | App | Uninstall a picked app, press its hotkey, then open the hotkey for editing | The run fails and names the app. The form opens and marks the app as missing |
 | BLD-FLD-02 | P1 | App that needs a process (*Switch to an app*) | Pick File Explorer, PowerShell, Teams or Outlook | Not selectable, or refused under the field: *…cannot tell which window belongs to…* |
 | BLD-FLD-03 | P1 | Folder (*Open a folder*) | Browse to a folder inside your profile. Then type `D:\Data`. Then `C:\Users\<you>\..\Public`. Then a UNC path `\\server\share` | Browse starts inside the allowed root. The last three are each refused under the field with the allowed root named |
 | BLD-FLD-04 | P1 | File (*Open a file*) | Pick a `.txt` in your profile, then a `.exe` or `.ps1` | `.txt` saves. `.exe` is refused **under the File field**, not as a banner |

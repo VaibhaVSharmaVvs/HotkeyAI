@@ -32,6 +32,9 @@ public static class AgentPaths
     /// <summary>DPAPI-protected approval records.</summary>
     public static string Approvals { get; } = Path.Combine(Root, "approvals.dat");
 
+    /// <summary>Apps the user picked on this PC, DPAPI-protected.</summary>
+    public static string PickedApps { get; } = Path.Combine(Root, "apps.dat");
+
     /// <summary>Automations the user has switched off.</summary>
     public static string Disabled { get; } = Path.Combine(Root, "disabled.json");
 

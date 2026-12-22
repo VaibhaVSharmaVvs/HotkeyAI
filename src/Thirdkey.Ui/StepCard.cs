@@ -10,11 +10,41 @@ namespace Thirdkey.Ui;
 /// <param name="Groups">The action catalog, grouped as the host returns it.</param>
 /// <param name="Apps">The apps the App field can offer.</param>
 /// <param name="Roots">Allowed folders, for starting file and folder dialogs.</param>
+/// <param name="FindApps">Looks for more apps on this PC.</param>
+/// <param name="BrowseApp">Offers a program file the user chose.</param>
 internal sealed record BuilderContext(
     IReadOnlyList<BuilderActionGroup> Groups,
     IReadOnlyList<BuilderApp> Apps,
-    IReadOnlyList<string> Roots)
+    IReadOnlyList<string> Roots,
+    Func<Task<IReadOnlyList<BuilderApp>>> FindApps,
+    Func<string, BrowsedApp> BrowseApp)
 {
+    /// <summary>Apps found or browsed to since the builder opened, shared by every step.</summary>
+    private readonly Dictionary<string, BuilderApp> found = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Every app any step can offer. Ones already offered come first and are not repeated.</summary>
+    internal IEnumerable<BuilderApp> AllApps =>
+        Apps.Concat(found.Values
+            .Where(f => Apps.All(a => !string.Equals(a.Name, f.Name, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(f => f.DisplayName, StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>The app with this name, or null.</summary>
+    internal BuilderApp? App(string? name) =>
+        AllApps.FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Remember apps so that every step can offer them.</summary>
+    internal void Remember(IEnumerable<BuilderApp> more)
+    {
+        foreach (var app in more)
+        {
+            found[app.Name] = app;
+        }
+    }
+
+    /// <summary>The known app this found one stands in for, because the known one would be refused.</summary>
+    internal bool IsReplaced(BuilderApp app) =>
+        found.Values.Any(f => string.Equals(f.Replaces, app.Name, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The action with this id, or null.</summary>
     internal BuilderAction? Find(string? id) =>
         id is null ? null : Groups.SelectMany(g => g.Actions).FirstOrDefault(a => a.Id == id);
@@ -46,6 +76,12 @@ internal sealed class StepCard : GroupBorder
     private readonly Segmented? onFail;
     private readonly SearchDropdown? picker;
     private readonly TextBlock? advancedBody;
+
+    /// <summary>Checkboxes that can only be on for an app whose window can be told apart.</summary>
+    private readonly List<(string Field, CheckBox Box)> perApp = [];
+
+    /// <summary>The ones this card switched off for the chosen app, to switch back on for another.</summary>
+    private readonly HashSet<string> switchedOff = new(StringComparer.Ordinal);
 
     private Dictionary<string, string> values;
     private string? actionId;
@@ -456,6 +492,7 @@ internal sealed class StepCard : GroupBorder
     {
         fields.Children.Clear();
         slots.Clear();
+        perApp.Clear();
 
         var action = context.Find(actionId);
 
@@ -506,15 +543,11 @@ internal sealed class StepCard : GroupBorder
         {
             case BuilderFieldKind.App:
             {
-                var options = context.Apps
-                    .Where(a => !field.NeedsTargetableApp || a.CanTarget)
-                    .Select(a => new DropdownItem(
-                        a.Name, a.DisplayName,
-                        Note: a.IsInstalled ? null : "Not found on this PC",
-                        NoteInk: Palette.Warning))
-                    .ToList();
-
-                var dropdown = new SearchDropdown(options, "Choose an app", searchable: true, "Search apps", "apps");
+                SearchDropdown? dropdown = null;
+                dropdown = new SearchDropdown(
+                    AppOptions(field), "Choose an app", searchable: true, "Search apps", "apps",
+                    footerText: "Browse for an app…",
+                    onFooter: () => BrowseApp(field, dropdown!));
                 dropdown.SelectedValue = ValueOf(field);
                 AutomationProperties.SetName(dropdown.Field, name);
 
@@ -525,7 +558,7 @@ internal sealed class StepCard : GroupBorder
 
                 void ShowMissing()
                 {
-                    var app = context.Apps.FirstOrDefault(a => a.Name == dropdown.SelectedValue);
+                    var app = context.App(dropdown.SelectedValue);
                     missing.Visibility = app is { IsInstalled: false } ? Visibility.Visible : Visibility.Collapsed;
                     missingText.Text = app is null
                         ? ""
@@ -536,8 +569,10 @@ internal sealed class StepCard : GroupBorder
                 {
                     Set(field.Name, item.Value);
                     ShowMissing();
+                    AllowForApp(context.App(item.Value));
                 };
 
+                dropdown.Opened += () => FindApps(field, dropdown);
                 dropdown.Closed += () => Visited(field.Name);
                 panel.Children.Add(dropdown);
                 panel.Children.Add(missing);
@@ -703,6 +738,12 @@ internal sealed class StepCard : GroupBorder
                 check.LostKeyboardFocus += (_, _) => Visited(field.Name);
                 AutomationProperties.SetName(check, name);
                 panel.Children.Add(check);
+
+                if (field.NeedsTargetableApp)
+                {
+                    perApp.Add((field.Name, check));
+                }
+
                 focus = check;
                 setError = _ => { };
                 break;
@@ -731,6 +772,123 @@ internal sealed class StepCard : GroupBorder
         panel.Children.Add(error);
         slots[field.Name] = new FieldSlot(error, errorText, focus, setError);
         return panel;
+    }
+
+    /// <summary>The apps this field can use: well-known ones, the rest of this PC's, then any not installed.</summary>
+    private List<DropdownItem> AppOptions(BuilderField field)
+    {
+        var offered = context.AllApps
+            .Where(a => !field.NeedsTargetableApp || a.CanTarget)
+            .Where(a => !field.NeedsPathApp || a.TakesPath)
+            .Where(a => a.Name == ValueOf(field) || !context.IsReplaced(a))
+            .ToList();
+
+        // Two entries can share a name. Only then is where they are worth a second line.
+        var repeated = offered
+            .GroupBy(a => a.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return
+        [
+            .. offered
+                .OrderBy(a => !a.IsInstalled ? 2 : a.Location is null ? 0 : 1)
+                .ThenBy(a => a.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .Select(a => new DropdownItem(
+                    a.Name,
+                    a.DisplayName,
+                    Description: repeated.Contains(a.DisplayName) ? a.Location : null,
+                    Group: !a.IsInstalled ? "Not installed" : a.Location is null ? "Popular apps" : "More on this PC",
+                    Note: a.IsInstalled ? null : "Not found on this PC",
+                    NoteInk: Palette.Warning)),
+        ];
+    }
+
+    /// <summary>Show what is known straight away, then add what the Start menu holds.</summary>
+    private async void FindApps(BuilderField field, SearchDropdown dropdown)
+    {
+        dropdown.SetItems(AppOptions(field), "Looking for more apps…");
+
+        try
+        {
+            context.Remember(await context.FindApps());
+        }
+#pragma warning disable CA1031 // The apps already listed and Browse still work.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            ShowCardError($"Couldn't look for more apps: {ex.Message}");
+        }
+
+        dropdown.SetItems(AppOptions(field), null);
+    }
+
+    private void BrowseApp(BuilderField field, SearchDropdown dropdown)
+    {
+        try
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Choose an app",
+                Filter = "Apps (*.exe)|*.exe",
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                CheckFileExists = true,
+            };
+
+            if (dialog.ShowDialog(Window.GetWindow(this)) != true)
+            {
+                return;
+            }
+
+            var browsed = context.BrowseApp(dialog.FileName);
+            var problem = browsed.App is not { } app ? browsed.Problem ?? "That app can't be used."
+                : field.NeedsTargetableApp && !app.CanTarget
+                    ? $"Thirdkey can't tell which window belongs to {app.DisplayName}, so this action can't use it."
+                : null;
+
+            if (problem is not null)
+            {
+                Window? window = null;
+                var close = Fluent.TextButton("OK", () => window!.Close());
+                close.IsCancel = true;
+                window = Fluent.QuestionDialog(
+                    Window.GetWindow(this)!, "Choose another app", Fluent.Body(problem), close);
+                window.Loaded += (_, _) => close.Focus();
+                window.ShowDialog();
+                return;
+            }
+
+            context.Remember([browsed.App!]);
+            dropdown.SetItems(AppOptions(field), null);
+            dropdown.Choose(browsed.App!.Name);
+        }
+#pragma warning disable CA1031 // A dialog that fails to open must not take the dashboard down.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            ShowCardError($"Couldn't open the app dialog: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Switch off what the chosen app cannot do, such as waiting for its window, and back on when
+    /// another app can.
+    /// </summary>
+    private void AllowForApp(BuilderApp? app)
+    {
+        foreach (var (field, box) in perApp)
+        {
+            if (app is { CanTarget: false } && box.IsChecked == true)
+            {
+                switchedOff.Add(field);
+                box.IsChecked = false;
+            }
+            else if (app is { CanTarget: true } && switchedOff.Remove(field))
+            {
+                box.IsChecked = true;
+            }
+        }
     }
 
     private void BrowseFolder(TextBox box)

@@ -450,7 +450,7 @@
           "const": "launch_process"
         },
         "app": {
-          "description": "Logical application name resolved by the engine's app registry. Known values include: vscode, explorer, chrome, edge, firefox, terminal, powershell, notepad, spotify, slack, teams, discord, cursor, outlook, obsidian. If the app you need is absent, use 'path'.",
+          "description": "Logical application name resolved by the engine's app registry. Known values include: vscode, explorer, chrome, edge, firefox, terminal, powershell, notepad, spotify, slack, teams, discord, cursor, outlook, obsidian. If the app you need is absent, use 'path'. Any other name was made by the app itself when the user picked an app on their own PC, and works only there: never invent one.",
           "type": "string"
         },
         "path": {

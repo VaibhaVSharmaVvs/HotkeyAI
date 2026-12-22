@@ -208,7 +208,26 @@ public static partial class PolicyValidator
             return;
         }
 
-        if (launch.App is { } app && !options.KnownApps.Contains(app))
+        if (launch.App is { } picked && options.PickedApps.Find(picked) is { } found)
+        {
+            // Store apps are started by ID, and that route has no reliable way to pass arguments.
+            // Refused here rather than dropped, so the plan does not quietly do less than it says.
+            if (found.Kind == PickedAppKind.Store && (launch.Argv.Count > 0 || launch.WorkingDirectory is not null))
+            {
+                errors.Add(Error(
+                    path + (launch.Argv.Count > 0 ? "/argv" : "/workingDirectory"),
+                    $"{found.DisplayName} is a Store app, and Thirdkey cannot open a file, a folder or "
+                    + "options with one yet."));
+            }
+        }
+        else if (PickedApp.LooksLikeName(launch.App))
+        {
+            errors.Add(Error(
+                path + "/app",
+                $"This opens an app called \"{launch.App}\" that is not on this PC's list. Only choosing "
+                + "an app in Thirdkey's form on this PC adds it. To use it, build a step that opens it."));
+        }
+        else if (launch.App is { } app && !options.KnownApps.Contains(app))
         {
             errors.Add(Error(
                 path + "/app",
@@ -217,7 +236,8 @@ public static partial class PolicyValidator
                 + ". Use an absolute path under an allowed root if it is not listed."));
         }
 
-        if ((launch.App ?? launch.Path) is { } program
+        // A picked app's name says nothing about what it runs, so its program is checked instead.
+        if ((options.PickedApps.Find(launch.App ?? "")?.Target ?? launch.App ?? launch.Path) is { } program
             && !LaunchArguments.IsAllowed(program, launch.Argv, interpolated: false, out var refusal))
         {
             errors.Add(Error(path + "/argv", refusal));

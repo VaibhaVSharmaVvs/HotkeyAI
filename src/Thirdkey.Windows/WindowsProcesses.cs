@@ -6,8 +6,16 @@ namespace Thirdkey.Windows;
 /// <summary>Process launch, lookup and termination.</summary>
 public sealed class WindowsProcesses(AppResolver resolver) : IProcesses
 {
+    private const int NeedsElevation = 740;
+
     public ValueTask<AppResolution> ResolveAsync(string logicalName, CancellationToken cancellationToken) =>
         ValueTask.FromResult(resolver.ResolveForLaunch(logicalName));
+
+    public ValueTask LaunchStoreAppAsync(string storeId, CancellationToken cancellationToken)
+    {
+        StoreApps.Launch(storeId);
+        return ValueTask.CompletedTask;
+    }
 
     public ValueTask LaunchAsync(
         string executablePath,
@@ -38,7 +46,16 @@ public sealed class WindowsProcesses(AppResolver resolver) : IProcesses
             start.WorkingDirectory = workingDirectory;
         }
 
-        using var process = Process.Start(start);
+        try
+        {
+            using var process = Process.Start(start);
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == NeedsElevation)
+        {
+            throw new InvalidOperationException(
+                "This app needs administrator rights, and Thirdkey does not have them. Open it yourself.", ex);
+        }
+
         return ValueTask.CompletedTask;
     }
 

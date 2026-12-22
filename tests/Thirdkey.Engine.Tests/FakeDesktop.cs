@@ -80,9 +80,16 @@ internal sealed class FakeDesktop : IDesktop, IProcesses, IWindows, IInput, IFil
     // ------------------------------- processes -------------------------------
 
     public ValueTask<AppResolution> ResolveAsync(string logicalName, CancellationToken cancellationToken) =>
-        ValueTask.FromResult(InstalledApps.GetValueOrDefault(logicalName) is { } path
-            ? AppResolution.At(path)
+        ValueTask.FromResult(
+            PickedApps.TryGetValue(logicalName, out var picked) ? picked
+            : InstalledApps.GetValueOrDefault(logicalName) is { } path ? AppResolution.At(path)
             : AppResolution.None);
+
+    /// <summary>What picked apps resolve to, for the cases a plain path cannot express.</summary>
+    public Dictionary<string, AppResolution> PickedApps { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public ValueTask LaunchStoreAppAsync(string storeId, CancellationToken cancellationToken) =>
+        RecordAsync($"launch-store:{storeId}");
 
     public async ValueTask LaunchAsync(
         string executablePath,

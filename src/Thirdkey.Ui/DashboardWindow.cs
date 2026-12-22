@@ -1327,7 +1327,9 @@ public sealed class DashboardWindow : Window
             context = new BuilderContext(
                 host.BuilderActions(),
                 host.BuilderApps(),
-                host.AllowedRoots());
+                host.AllowedRoots(),
+                host.FindAppsAsync,
+                host.AddBrowsedApp);
         }
 #pragma warning disable CA1031 // Reported on the status line; the list stays usable.
         catch (Exception ex)

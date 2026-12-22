@@ -35,6 +35,7 @@ public static class ActionCatalog
         {
             Required = false,
             Default = "true",
+            NeedsProcess = true,
             Help = "Waits for its window before the next step runs.",
         };
 
@@ -58,7 +59,7 @@ public static class ActionCatalog
             Group = CatalogGroup.Apps,
             Title = "Open a file or folder in an app",
             Description = "Start an app with a file or folder, such as a project in your editor.",
-            Fields = [App("app", "App"), new("path", "File or folder", FieldKind.Path), WaitUntilReady],
+            Fields = [App("app", "App") with { TakesPath = true }, new("path", "File or folder", FieldKind.Path), WaitUntilReady],
             Build = c => Launch(c, argv: [c.Value("path")], argvField: "path"),
         },
         new()
@@ -196,13 +197,14 @@ public static class ActionCatalog
             Fields =
             [
                 new("folder", "Folder that holds your projects", FieldKind.Folder),
-                App("app", "Open it in") with { Default = "vscode" },
+                App("app", "Open it in") with { Default = "vscode", TakesPath = true },
             ],
             Build = c =>
             {
                 var candidates = c.Variable("folders", VariableType.PathList);
                 var chosen = c.Variable("chosen", VariableType.Path);
-                var process = CatalogApps.Find(c.Value("app"))?.ProcessName;
+                var app = CatalogApps.Find(c.Value("app"), c.Policy);
+                var process = app is { ConfirmsLaunch: true } ? app.ProcessName : null;
 
                 return
                 [
@@ -450,7 +452,7 @@ public static class ActionCatalog
 
     /// <summary>The checked app's process name. Only called where the field needs one.</summary>
     private static string ProcessOf(StepContext c) =>
-        CatalogApps.Find(c.Value("app"))?.ProcessName
+        CatalogApps.Find(c.Value("app"), c.Policy)?.ProcessName
         ?? throw new InvalidOperationException(
             "An app field marked NeedsProcess reached Build without a process name.");
 
@@ -461,7 +463,7 @@ public static class ActionCatalog
     private static List<CompiledPrimitive> Launch(
         StepContext c, IReadOnlyList<string> argv, string? argvField)
     {
-        var app = CatalogApps.Find(c.Value("app"));
+        var app = CatalogApps.Find(c.Value("app"), c.Policy);
         var process = app?.ProcessName;
         var fields = new List<FieldPointer> { new("/app", "app"), new("/expect", "app") };
 
@@ -480,7 +482,7 @@ public static class ActionCatalog
                     Argv = argv,
                     TimeoutMs = LaunchMs,
                     OnError = c.OnError,
-                    Expect = process is null
+                    Expect = process is null || app is not { ConfirmsLaunch: true }
                         ? null
                         : new ProcessRunningExpectation { ProcessName = process, WithinMs = LaunchMs },
                 },

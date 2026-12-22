@@ -1,4 +1,5 @@
 using System.Globalization;
+using Thirdkey.Core.Policy;
 
 namespace Thirdkey.Core.Catalog;
 
@@ -23,11 +24,12 @@ public static class CatalogSummaries
     /// <summary>Describe one step, or null if this entry has no plain-language summary.</summary>
     /// <param name="catalogId">The step's catalog entry.</param>
     /// <param name="value">A field's value, already defaulted; empty when unset.</param>
-    public static string? Describe(string catalogId, Func<string, string> value)
+    /// <param name="policy">Supplies the names of picked apps. Null for the known apps only.</param>
+    public static string? Describe(string catalogId, Func<string, string> value, PolicyOptions? policy = null)
     {
         ArgumentNullException.ThrowIfNull(value);
 
-        var app = AppName(value("app"));
+        var app = AppName(value("app"), policy ?? PolicyOptions.Default);
 
         return catalogId switch
         {
@@ -58,8 +60,8 @@ public static class CatalogSummaries
         };
     }
 
-    private static string AppName(string name) =>
-        CatalogApps.Find(name)?.DisplayName ?? (name.Length > 0 ? name : "an app");
+    private static string AppName(string name, PolicyOptions policy) =>
+        CatalogApps.Find(name, policy)?.DisplayName ?? (name.Length > 0 ? name : "an app");
 
     private static string ReadySuffix(Func<string, string> value) =>
         Bool(value("waitUntilReady")) ? " and wait until it's ready" : "";

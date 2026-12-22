@@ -144,6 +144,9 @@ public sealed partial class PlanExecutor
         // variable holding clipboard or prompt text.
         string loggableExecutable;
 
+        IReadOnlyList<string> always = [];
+        string? startIn = null;
+
         if (action.App is { } app)
         {
             var resolved = await desktop.Processes.ResolveAsync(app, token).ConfigureAwait(false);
@@ -152,7 +155,30 @@ public sealed partial class PlanExecutor
             // saying out loud, where "not installed" would hide it.
             if (resolved.Refusal is { } refusal)
             {
-                return (StepOutcome.Failed, $"Refused to launch \"{app}\": {refusal}");
+                return (StepOutcome.Failed, $"Refused to launch \"{resolved.DisplayName ?? app}\": {refusal}");
+            }
+
+            if (resolved.StoreId is { } storeId)
+            {
+                var name = resolved.DisplayName ?? app;
+
+                // The validator refuses this too. Checked again because dropping the arguments
+                // would open the app and report success for a step that did not do its job.
+                if (action.Argv.Count > 0 || action.WorkingDirectory is not null)
+                {
+                    return (StepOutcome.Failed,
+                        $"{name} is a Store app, and it cannot be opened with a file, a folder or options.");
+                }
+
+                await desktop.Processes.LaunchStoreAppAsync(storeId, token).ConfigureAwait(false);
+                return (StepOutcome.Succeeded, $"Launched {name} ({storeId}).");
+            }
+
+            if (resolved.Path is null && resolved.DisplayName is { } picked)
+            {
+                return (StepOutcome.Failed,
+                    $"{picked} was not found. It may have been moved, updated or uninstalled. "
+                    + "Edit this hotkey and choose the app again.");
             }
 
             if (resolved.Path is null)
@@ -166,6 +192,8 @@ public sealed partial class PlanExecutor
             // than anything the plan supplied. Nothing to redact.
             executable = resolved.Path;
             loggableExecutable = resolved.Path;
+            always = resolved.FixedArguments ?? [];
+            startIn = resolved.StartIn;
         }
         else
         {
@@ -181,17 +209,20 @@ public sealed partial class PlanExecutor
             }
         }
 
-        var argv = action.Argv.Select(run.Variables.Interpolate).ToList();
+        var given = action.Argv.Select(run.Variables.Interpolate).ToList();
 
         // Safety control 2 again: an argument can come from a variable, and what matters is the
         // program that will really start, not only the name the plan used for it.
-        if (!LaunchArguments.IsAllowed(executable, argv, interpolated: true, out var refused)
+        // A picked app's fixed options are left out: they came from its shortcut, and the user
+        // approved them with the app.
+        if (!LaunchArguments.IsAllowed(executable, given, interpolated: true, out var refused)
             || (action.App is { } named
-                && !LaunchArguments.IsAllowed(named, argv, interpolated: true, out refused)))
+                && !LaunchArguments.IsAllowed(named, given, interpolated: true, out refused)))
         {
             return (StepOutcome.Failed, $"Refused to launch: {refused}");
         }
 
+        List<string> argv = [.. always, .. given];
         var working = action.WorkingDirectory is null
             ? (Resolved?)null
             : Both(run, action.WorkingDirectory);
@@ -203,7 +234,7 @@ public sealed partial class PlanExecutor
         }
 
         await desktop.Processes
-            .LaunchAsync(executable, argv, working?.Value, token)
+            .LaunchAsync(executable, argv, working?.Value ?? startIn, token)
             .ConfigureAwait(false);
 
         // argv is counted, never listed — it may hold clipboard text too, and a count is all the

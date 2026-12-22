@@ -57,8 +57,9 @@ Do first, in this order:
       one. Today Ctrl+C is shown as "available" and saves.
 - [x] **Say when a hotkey fails.** Show a short message with the reason and a button to fix it,
       and update the open list straight away. Today it only writes to a log.
-- [ ] **Open any app.** List the apps installed on the PC and add Browse. Today the form knows 15.
-      See [the safety note](#letting-people-pick-any-app).
+- [x] **Open any app.** List the apps installed on the PC and add Browse. See
+      [the safety note](#letting-people-pick-any-app). Store apps and self-updating apps still need
+      checking on Windows: BLD-FLD-01 to 01f in the [test plan](docs/qa/builder-test-plan.md).
 - [ ] **Test before saving.** Build the flow in [Testing before saving](#testing-before-saving).
 - [x] **Hide "Describe it with AI"** until Goal 3. Today it copies a prompt that only works with
       this repository open. Keep "Paste a plan" for advanced users, and label it that way.
@@ -198,11 +199,12 @@ Requirements, not polish. Code comments refer to these by number, so do not renu
 1. **Panic key and caps.** Ctrl+Alt+Shift+Esc stops the running automation and releases held keys.
    A run is limited to 200 actions and 120 seconds.
 2. **Only known actions.** Unknown actions and fields are refused. There is no shell action. An
-   app must be a known name or sit under an allowed folder, and `open_path` refuses anything
-   Windows executes, such as `.exe`, `.bat`, `.ps1`, `.lnk` and `.url`. Shells, terminals and
-   script hosts open as a plain window but accept no commands, and known apps accept only listed
-   options (`LaunchArguments.cs`). A program named by path that is not on those lists still accepts
-   any arguments. Paths and arguments built from variables are checked again at run time.
+   app must be a known name, one the person picked on this PC, or sit under an allowed folder, and
+   `open_path` refuses anything Windows executes, such as `.exe`, `.bat`, `.ps1`, `.lnk` and `.url`.
+   Shells, terminals and script hosts open as a plain window but accept no commands, and known apps
+   accept only listed options (`LaunchArguments.cs`). Any other program, picked or named by path,
+   still accepts any arguments. Paths and arguments built from variables are checked again at run
+   time.
 3. **Sensitive-window guard.** Before and during typing, refuse a Windows permission prompt, a
    credential prompt, a password field or an elevated window. Typing also stops if the front
    window changes. The password check covers Win32 and WinForms only. It does **not** see password
@@ -224,10 +226,20 @@ Requirements, not polish. Code comments refer to these by number, so do not renu
 
 ### Letting people pick any app
 
-This widens what a hotkey can start, so it touches control 2. The person must choose the app from
-a picker on their own PC, and the choice is stored on that PC. A plan that arrives any other way
-and names an unknown app is refused or reviewed, never trusted. Write this design down and review
-it before building it.
+This widens what a hotkey can start, so it is part of control 2. The design was reviewed and
+approved in December 2026:
+
+- The person chooses the app in the form, from the Start menu or with Browse. Saving adds it to a
+  list on that PC, encrypted for their Windows account. Nothing else adds to the list.
+- The plan names the app by a fingerprint of what will be started. If the entry is edited, the
+  hotkey stops working instead of starting something else.
+- A plan that names an app not on this PC's list is refused. One that names an app on the list is
+  reviewed like any other, and the review shows the program's location.
+- Command tools, programs on a network drive, and programs in Downloads or a temporary folder
+  cannot be picked. This is checked again at every start.
+
+Not covered: a program replaced by another file at the same path. The well-known apps have the same
+limit.
 
 ## Risks
 

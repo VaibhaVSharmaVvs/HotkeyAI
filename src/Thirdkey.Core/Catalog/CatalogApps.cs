@@ -10,7 +10,20 @@ namespace Thirdkey.Core.Catalog;
 /// Null means a step can launch the app but cannot target its window or process, and cannot
 /// confirm that it started.
 /// </param>
-public sealed record CatalogApp(string Name, string DisplayName, string? ProcessName);
+public sealed record CatalogApp(string Name, string DisplayName, string? ProcessName)
+{
+    /// <summary>
+    /// Whether seeing <see cref="ProcessName"/> running is good evidence that opening it worked.
+    /// </summary>
+    /// <remarks>
+    /// False for a picked app: its process name is read off a file name nobody has checked, and a
+    /// wrong one would fail a step on a PC where the app opened perfectly.
+    /// </remarks>
+    public bool ConfirmsLaunch { get; init; } = true;
+
+    /// <summary>Whether the app can be opened with a file or folder.</summary>
+    public bool TakesPath { get; init; } = true;
+}
 
 /// <summary>
 /// Display names and process names for the logical applications in <see cref="AppRegistry"/>.
@@ -61,4 +74,23 @@ public static class CatalogApps
         name is null
             ? null
             : All.FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The app with this name among those the policy allows: known, or picked on this PC.</summary>
+    public static CatalogApp? Find(string? name, PolicyOptions policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+
+        if (Find(name) is { } known)
+        {
+            return policy.KnownApps.Contains(known.Name) ? known : null;
+        }
+
+        return policy.PickedApps.Find(name) is { } picked
+            ? new CatalogApp(picked.Name, picked.DisplayName, picked.ProcessName)
+            {
+                ConfirmsLaunch = false,
+                TakesPath = picked.Kind == PickedAppKind.Desktop,
+            }
+            : null;
+    }
 }

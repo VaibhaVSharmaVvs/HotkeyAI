@@ -111,7 +111,8 @@ public static class DraftCompiler
     /// The step in plain words for the builder's preview; the renderer's exact wording for an
     /// Advanced step, or for any entry <see cref="CatalogSummaries"/> does not describe.
     /// </summary>
-    private static string SummaryOf(DraftStep step, IReadOnlyList<HotkeyAction> actions)
+    private static string SummaryOf(
+        DraftStep step, IReadOnlyList<HotkeyAction> actions, PolicyOptions policy)
     {
         if (step is CatalogStep catalog && ActionCatalog.Find(catalog.CatalogId) is { } entry)
         {
@@ -120,13 +121,13 @@ public static class DraftCompiler
                     ? given
                     : entry.Fields.FirstOrDefault(f => f.Name == field)?.Default ?? "";
 
-            if (CatalogSummaries.Describe(entry.Id, Value) is { } plain)
+            if (CatalogSummaries.Describe(entry.Id, Value, policy) is { } plain)
             {
                 return plain;
             }
         }
 
-        return string.Join("; ", actions.Select(PlanRenderer.DescribeAction));
+        return string.Join("; ", actions.Select(a => PlanRenderer.DescribeAction(a, policy.PickedApps)));
     }
 
     /// <summary>Compile a draft and validate the result.</summary>
@@ -274,7 +275,7 @@ public static class DraftCompiler
                 primitives.Count,
                 verified,
                 verifiable.Count,
-                SummaryOf(steps[index], stepActions),
+                SummaryOf(steps[index], stepActions, policy),
                 verifiable.Count == 0 ? StepVerification.NothingToVerify
                 : verified == verifiable.Count ? StepVerification.Verified
                 : verified == 0 ? StepVerification.Unverified
@@ -673,10 +674,16 @@ public static class DraftCompiler
         switch (field.Kind)
         {
             case FieldKind.App:
-                var app = CatalogApps.Find(text);
-                if (app is null || !policy.KnownApps.Contains(app.Name))
+                var app = CatalogApps.Find(text, policy);
+                if (app is null)
                 {
                     return (text, "Choose an app from the list.");
+                }
+
+                if (field.TakesPath && !app.TakesPath)
+                {
+                    return (app.Name, $"{app.DisplayName} is a Store app, and Thirdkey cannot open a file "
+                                      + "or folder in one yet. Choose another app.");
                 }
 
                 return field.NeedsProcess && app.ProcessName is null
