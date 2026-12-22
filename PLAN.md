@@ -208,9 +208,11 @@ Requirements, not polish. Code comments refer to these by number, so do not renu
    still accepts any arguments. Paths and arguments built from variables are checked again at run
    time.
 3. **Sensitive-window guard.** Before and during typing, refuse a Windows permission prompt, a
-   credential prompt, a password field or an elevated window. Typing also stops if the front
-   window changes. The password check covers Win32 and WinForms only. It does **not** see password
-   fields in browsers, Electron or WPF apps.
+   credential prompt, a password field, an elevated window or a terminal (`TerminalInput.cs`). In
+   a terminal, only key presses that switch or arrange windows are sent. Terminals are recognised
+   by window class and program name; one built into another app, such as an editor, is not. Typing
+   also stops if the front window changes. The password check covers Win32 and WinForms only. It
+   does **not** see password fields in browsers, Electron or WPF apps.
 4. **Nothing runs unapproved.** Approval is tied to the exact content of the file and stored under
    DPAPI, in a folder only the user and SYSTEM can write to. Saving from the builder approves,
    because the person just built and read it. A file that arrives any other way, or changes

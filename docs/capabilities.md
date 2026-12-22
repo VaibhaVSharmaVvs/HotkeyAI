@@ -126,7 +126,7 @@ Block until a matching window exists. Use after launching an application, before
 
 ### `send_keys`
 
-Send one keyboard chord to whichever window currently has focus. Focus the target window first. This is a last resort: prefer launching with arguments, or send_appcommand for media keys, because synthetic input cannot reach windows running at a higher integrity level than this application and will silently do nothing there.
+Send one keyboard chord to whichever window currently has focus. Focus the target window first. This is a last resort: prefer launching with arguments, or send_appcommand for media keys, because synthetic input cannot reach windows running at a higher integrity level than this application and will silently do nothing there. Refused when a terminal is in front, except for chords that only switch or arrange windows, such as ALT+TAB.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -135,7 +135,7 @@ Send one keyboard chord to whichever window currently has focus. Focus the targe
 
 ### `type_text`
 
-Type literal text into the focused window. The application refuses to run this when the foreground window is a password field, a credential prompt, or a UAC dialog. Never put secrets in a plan — plans are stored as plain JSON on disk.
+Type literal text into the focused window. The application refuses to run this when the foreground window is a password field, a credential prompt, a UAC dialog, or a terminal. Never put secrets in a plan — plans are stored as plain JSON on disk.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

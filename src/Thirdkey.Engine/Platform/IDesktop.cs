@@ -64,6 +64,9 @@ public enum InputHazard
     /// <summary>Foreground runs elevated, so input would silently go nowhere.</summary>
     ElevatedWindow,
 
+    /// <summary>Foreground is a terminal, where typed or pasted text is a command.</summary>
+    Terminal,
+
     /// <summary>
     /// The window that was going to receive this input is no longer the one in front.
     /// </summary>

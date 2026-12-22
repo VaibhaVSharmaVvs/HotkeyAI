@@ -356,7 +356,7 @@ public sealed partial class PlanExecutor
             // Ctrl+W on the last tab. Refusing when it moves would break plans that are working
             // exactly as written, and the hazard checks still catch what actually matters, which is
             // a consent prompt, an elevated window or a password field arriving mid-sequence.
-            if (await BlockedAsync(token).ConfigureAwait(false) is { } blocked)
+            if (await BlockedAsync(0, token, action.Keys).ConfigureAwait(false) is { } blocked)
             {
                 return i == 0
                     ? blocked
@@ -431,10 +431,17 @@ public sealed partial class PlanExecutor
     /// caught — the other hazards only recognise a *dangerous* new window, not a different one.
     /// </param>
     /// <param name="token">Cancellation, from the per-action deadline or the panic key.</param>
+    /// <param name="chord">The key press about to be sent, or null when it is text.</param>
     private async Task<(StepOutcome Outcome, string Detail)?> BlockedAsync(
-        long expectedWindow, CancellationToken token)
+        long expectedWindow, CancellationToken token, IReadOnlyList<KeyName>? chord = null)
     {
         var hazard = await desktop.Input.CheckHazardAsync(token).ConfigureAwait(false);
+
+        // Switching away from a terminal types nothing into it.
+        if (hazard == InputHazard.Terminal && chord is not null && TerminalInput.IsWindowChord(chord))
+        {
+            hazard = InputHazard.None;
+        }
 
         if (hazard == InputHazard.None && expectedWindow != 0)
         {
@@ -458,6 +465,10 @@ public sealed partial class PlanExecutor
 
             InputHazard.CredentialPrompt => (StepOutcome.Failed,
                 "Refused to send input: a password or credential field has focus."),
+
+            InputHazard.Terminal => (StepOutcome.Failed,
+                "A terminal window is in front. Hotkeys can't type, paste or press keys there, because "
+                + "the text would run as a command."),
 
             InputHazard.ElevatedWindow => (StepOutcome.Failed,
                 "The focused window runs elevated, so synthetic input cannot reach it. Windows "

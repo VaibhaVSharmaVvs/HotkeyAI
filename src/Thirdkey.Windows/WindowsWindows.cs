@@ -289,7 +289,7 @@ public sealed class WindowsWindows : IWindows
         return true;
     }
 
-    private static string? ProcessName(uint processId)
+    internal static string? ProcessName(uint processId)
     {
         try
         {

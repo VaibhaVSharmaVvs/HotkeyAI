@@ -239,4 +239,61 @@ public sealed class InputGuardTests
 
         Assert.Equal(text, typed);
     }
+
+    // ------------------------------- terminals -------------------------------
+
+    [Theory]
+    [InlineData("""{ "type": "type_text", "id": "a1", "text": "hello" }""")]
+    [InlineData("""{ "type": "send_keys", "id": "a1", "keys": ["ENTER"] }""")]
+    [InlineData("""{ "type": "send_keys", "id": "a1", "keys": ["CTRL","V"] }""")]
+    [InlineData("""{ "type": "send_keys", "id": "a1", "keys": ["SHIFT","INSERT"] }""")]
+    public async Task NothingIsTypedPastedOrPressedInATerminal(string action)
+    {
+        var desktop = new FakeDesktop { Hazard = InputHazard.Terminal };
+
+        var result = await Executor(desktop).RunAsync(Plan(action), CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("terminal", result.FailureReason!, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(desktop.Effects, SentInput);
+    }
+
+    [Fact]
+    public async Task ATerminalComingToTheFrontStopsTheTyping()
+    {
+        var desktop = new FakeDesktop();
+
+        desktop.OnEffect = effect =>
+        {
+            if (effect.StartsWith("type:", StringComparison.Ordinal))
+            {
+                desktop.Hazard = InputHazard.Terminal;
+            }
+
+            return Task.CompletedTask;
+        };
+
+        var result = await Executor(desktop).RunAsync(
+            Plan($$"""{ "type": "type_text", "id": "a1", "text": "{{new string('b', 100)}}" }"""),
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Single(desktop.Effects, SentInput);
+    }
+
+    [Fact]
+    public async Task SwitchingAwayFromATerminalStillWorks()
+    {
+        var desktop = new FakeDesktop { Hazard = InputHazard.Terminal };
+
+        var result = await Executor(desktop).RunAsync(
+            Plan("""{ "type": "send_keys", "id": "a1", "keys": ["ALT","TAB"] }"""),
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded, result.ToTranscript());
+    }
+
+    private static bool SentInput(string effect) =>
+        effect.StartsWith("type:", StringComparison.Ordinal)
+        || effect.StartsWith("keys:", StringComparison.Ordinal);
 }
