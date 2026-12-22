@@ -318,11 +318,13 @@ public sealed record StepPreview(int StepIndex, string Summary, StepCheck Check)
 /// <param name="Problems">Everything that stops it saving.</param>
 /// <param name="Steps">One per draft step, in order.</param>
 /// <param name="CanSave">True when there are no problems.</param>
+/// <param name="Tested">True when the user ran exactly this version and said it worked.</param>
 public sealed record DraftPreview(
     string? Rendered,
     IReadOnlyList<DraftProblem> Problems,
     IReadOnlyList<StepPreview> Steps,
-    bool CanSave);
+    bool CanSave,
+    bool Tested = false);
 
 /// <summary>The outcome of saving a draft.</summary>
 /// <param name="FileName">The automation's file name when it saved; null when it did not.</param>
@@ -357,7 +359,7 @@ public sealed record StepLimit(int Value, int Min, int Max, int Default);
 /// means the dashboard can be driven by a fake in a test, which a window wired directly to
 /// <c>AutomationStore</c> could not be.
 /// </remarks>
-public interface IDashboardHost
+public interface IDashboardHost : IDraftTester
 {
     /// <summary>Read the current state of every automation.</summary>
     IReadOnlyList<DashboardEntry> Load();

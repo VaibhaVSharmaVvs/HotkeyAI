@@ -90,6 +90,15 @@ internal sealed class BuilderView : Grid
     private bool nameTouched;
     private bool saving;
     private bool captionIsError;
+
+    /// <summary>What the problems shown are in the way of: "saving" or "testing".</summary>
+    private string blocked = "saving";
+
+    /// <summary>Whether the user ran exactly this draft and said it worked.</summary>
+    private bool tested;
+
+    /// <summary>The last test's failure, and the draft it happened to.</summary>
+    private (string Snapshot, int? Step, string Reason)? testFailure;
     private bool dirty;
 
     private StepCard? dragging;
@@ -262,7 +271,7 @@ internal sealed class BuilderView : Grid
         pane.Children.Add(paneDetail);
         pane.Children.Add(new TextBlock
         {
-            Text = "Nothing runs until you save.",
+            Text = "Nothing runs until you test or save it.",
             FontSize = Fluent.Type.Caption,
             Foreground = Palette.Muted,
             Margin = new Thickness(0, 14, 0, 0),
@@ -296,7 +305,7 @@ internal sealed class BuilderView : Grid
 
         // ---- footer, pinned outside the scroller
         cancelButton = Fluent.TextButton("Cancel", () => RequestLeave(exits.Back));
-        testButton = Fluent.IconButton(Fluent.Play, "Test run", TestRun, null, "Run it now and watch each step");
+        testButton = Fluent.IconButton(Fluent.Play, "Test", TestDraft, null, "Run it once now, before you save it");
         saveButton = Fluent.Primary(SaveText, Fluent.Tick, Save);
         saveLabel = (TextBlock)((StackPanel)saveButton.Content).Children[1];
         footerButtons = Fluent.Buttons(cancelButton, testButton, saveButton);
@@ -343,7 +352,6 @@ internal sealed class BuilderView : Grid
         };
 
         initial = Snapshot(Draft());
-        UpdateTestable();
 
         KeyDown += OnKey;
         PreviewKeyDown += OnPreviewKey;
@@ -357,6 +365,9 @@ internal sealed class BuilderView : Grid
 
     /// <summary>Whether the draft differs from what it opened with.</summary>
     internal bool IsDirty => dirty;
+
+    /// <summary>Whether a save or a test is under way, so nothing may be left or closed.</summary>
+    internal bool IsBusy => saving;
 
     /// <summary>The automation being edited, or null for a new one.</summary>
     internal string? FileName => fileName;
@@ -438,17 +449,18 @@ internal sealed class BuilderView : Grid
         return discard;
     }
 
-    private bool WouldSave(BuilderDraft draft)
+    /// <summary>The draft's preview when it would save, or null.</summary>
+    private DraftPreview? WouldSave(BuilderDraft draft)
     {
         try
         {
-            return host.PreviewDraft(draft, fileName).CanSave;
+            return host.PreviewDraft(draft, fileName) is { CanSave: true } preview ? preview : null;
         }
 #pragma warning disable CA1031 // Unknown: let SaveDraft run and report the real reason.
         catch (Exception)
 #pragma warning restore CA1031
         {
-            return false;
+            return null;
         }
     }
 
@@ -460,7 +472,7 @@ internal sealed class BuilderView : Grid
     /// "no", as in <see cref="ConfirmWindow"/>: Escape and the focused button cancel, and there is no
     /// default button, so a reflexive Enter cannot approve.
     /// </remarks>
-    internal bool ConfirmApproval(BuilderDraft draft)
+    private bool ConfirmApproval(BuilderDraft draft, DraftPreview preview)
     {
         var name = draft.Name.Trim().Length > 0 ? draft.Name.Trim() : "This automation";
         var keys = draft.Hotkey.Count > 0
@@ -479,7 +491,13 @@ internal sealed class BuilderView : Grid
             $"Saving approves \u201c{name}\u201d. From now on, pressing {keys} runs its {steps} "
             + $"without asking first. {after}{PickedAppLines(draft)}"
             + (chord.Availability is { IsWarning: true } taken ? $"\n\n{taken.Message}" : ""));
-        text.Margin = new Thickness(0, 12, 0, 0);
+
+        var body = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        body.Children.Add(text);
+        body.Children.Add(StepList([.. preview.Steps.Select(s => s.Summary)]));
+        body.Children.Add(Fluent.Caption(preview.Tested
+            ? "You tested this version."
+            : "You haven't tested this version, so the list will show it as \u201cNot tested\u201d."));
 
         Window? window = null;
 
@@ -496,7 +514,7 @@ internal sealed class BuilderView : Grid
         AutomationProperties.SetName(approve, "Approve and save");
 
         // Cancel first and focused, and no IsDefault anywhere: a reflexive Enter cancels.
-        window = Fluent.QuestionDialog(owner, "Approve this automation?", text, cancel, approve);
+        window = Fluent.QuestionDialog(owner, "Approve this automation?", body, cancel, approve);
         window.Loaded += (_, _) => cancel.Focus();
         window.ShowDialog();
         return approved;
@@ -538,15 +556,7 @@ internal sealed class BuilderView : Grid
 
     private void Edited()
     {
-        var now = Snapshot(Draft());
-        var was = dirty;
-        dirty = now != initial;
-
-        if (was != dirty)
-        {
-            UpdateTestable();
-        }
-
+        dirty = Snapshot(Draft()) != initial;
         Schedule();
     }
 
@@ -816,6 +826,18 @@ internal sealed class BuilderView : Grid
 
         UpdatePane(draft, preview);
         var (shown, _) = ShowProblems(preview.Problems);
+        var changed = tested != preview.Tested;
+        tested = preview.Tested;
+
+        if (ShowTestFailure(draft))
+        {
+            return;
+        }
+
+        if (changed && !captionIsError)
+        {
+            DefaultCaption();
+        }
 
         if (captionIsError)
         {
@@ -911,8 +933,8 @@ internal sealed class BuilderView : Grid
                 ? "The app checks that this step worked."
                 : "The app checks that each of these steps worked.")
             : checkedCount == 0
-                ? "The app can't check whether these steps worked. Use Test run to see for yourself."
-                : $"The app checks {checkedCount} of these {checkable} steps. Use Test run to see the rest work.";
+                ? "The app can't check whether these steps worked. Use Test to see for yourself."
+                : $"The app checks {checkedCount} of these {checkable} steps. Use Test to see the rest work.";
 
         paneDetail.Visibility = preview.Rendered is null ? Visibility.Collapsed : Visibility.Visible;
         paneDetailText.Text = preview.Rendered ?? "";
@@ -1029,7 +1051,7 @@ internal sealed class BuilderView : Grid
                 ? "Saving approves this version. The hotkey keeps working."
                 : "Saving approves this version. It stays off until you switch it on.";
 
-        SayCaption(text, error: false);
+        SayCaption(tested ? $"Tested. {text}" : text, error: false);
     }
 
     private void SayCaption(string text, bool error)
@@ -1040,81 +1062,163 @@ internal sealed class BuilderView : Grid
         Live.Say(caption, text);
     }
 
-    private static string Things(int count, bool selected) => (count, selected) switch
+    private string Things(int count, bool selected) => (count, selected) switch
     {
-        (1, true) => "1 thing to fix before saving. It's selected.",
-        (1, false) => "1 thing to fix before saving.",
-        (_, true) => $"{count} things to fix before saving. The first one is selected.",
-        _ => $"{count} things to fix before saving.",
+        (1, true) => $"1 thing to fix before {blocked}. It's selected.",
+        (1, false) => $"1 thing to fix before {blocked}.",
+        (_, true) => $"{count} things to fix before {blocked}. The first one is selected.",
+        _ => $"{count} things to fix before {blocked}.",
     };
 
-    private void UpdateTestable()
+    /// <summary>
+    /// Test the draft as it stands: check it, list the steps, run it once, ask if it was right.
+    /// </summary>
+    private void TestDraft()
     {
-        string? why;
-
-        if (fileName is null)
-        {
-            why = "Save to test it";
-        }
-        else if (dirty)
-        {
-            why = "Save to test it";
-        }
-        else
-        {
-            try
-            {
-                why = host.WhyNotTestable(fileName);
-            }
-#pragma warning disable CA1031 // The button just stays off.
-            catch (Exception ex)
-#pragma warning restore CA1031
-            {
-                why = ex.Message;
-            }
-        }
-
-        testButton.IsEnabled = why is null;
-        testButton.ToolTip = why ?? "Run it now and watch each step";
-        ToolTipService.SetShowOnDisabled(testButton, true);
-        AutomationProperties.SetHelpText(testButton, why ?? "");
-    }
-
-    private void TestRun()
-    {
-        // The run must never start while hotkeys — the panic key among them — are suspended.
-        chord.StopListening();
-
-        if (chord.IsListening || fileName is null || dirty)
+        if (saving)
         {
             return;
         }
 
+        // The run must never start while hotkeys — the panic key among them — are suspended.
+        chord.StopListening();
+        attempted = true;
+        debounce.Stop();
+        testFailure = null;
+
+        var draft = Draft();
+        SetSaving(true, testing: true);
+
         try
         {
-            if (host.WhyNotTestable(fileName) is { } refusal)
+            var offer = host.OfferDraftTest(draft, fileName);
+
+            if (offer.Ticket is not { } ticket)
             {
-                SayCaption(refusal, error: true);
+                // Enabled again first: a disabled form cannot take the focus.
+                SetSaving(false);
+                Refuse(offer.Problems, "testing");
                 return;
             }
 
-            var entry = host.Load().FirstOrDefault(e =>
-                string.Equals(e.FileName, fileName, StringComparison.OrdinalIgnoreCase));
-
-            if (entry is null)
+            if (!ConfirmTest(offer))
             {
-                SayCaption($"{fileName} is no longer in the automations folder.", error: true);
+                host.WithdrawDraftTest();
+                RefreshPreview();
+                SayCaption("Not tested. Nothing was run.", error: false);
                 return;
             }
 
-            TestRunWindow.Show(owner, host, entry);
+            var (result, liked) = DraftTestWindow.Run(owner, host, offer);
+
+            if (result.Succeeded)
+            {
+                if (liked)
+                {
+                    host.ConfirmDraftTest(ticket, fileName);
+                }
+
+                RefreshPreview();
+                DefaultCaption();
+                return;
+            }
+
+            if (!result.Stopped)
+            {
+                testFailure = (Snapshot(draft), result.FailedStep, result.Reason ?? "The log has the details.");
+            }
+
+            RefreshPreview();
+            SayCaption(
+                result.Stopped ? "Test stopped." : "The test didn't finish. Fix it, then test again from the start.",
+                error: !result.Stopped);
         }
 #pragma warning disable CA1031 // A failed test run is reported, never fatal.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            SayCaption($"Couldn't start the test run: {ex.Message}", error: true);
+            SayCaption($"Couldn't run the test: {ex.Message}", error: true);
         }
+        finally
+        {
+            SetSaving(false);
+        }
+    }
+
+    /// <summary>Show, on the step that failed, why the last test failed. Gone once anything changes.</summary>
+    private bool ShowTestFailure(BuilderDraft draft)
+    {
+        if (testFailure is not { } failure || failure.Snapshot != Snapshot(draft))
+        {
+            testFailure = null;
+            return false;
+        }
+
+        if (failure.Step is { } step && step < cards.Count)
+        {
+            cards[step].ShowCardError($"This step didn't work in the test: {failure.Reason}");
+            cards[step].BringIntoView();
+        }
+        else
+        {
+            errorLines.Children.Add(Fluent.BannerLine($"The test didn't finish: {failure.Reason}"));
+            errorBanner.Visibility = Visibility.Visible;
+        }
+
+        return true;
+    }
+
+    /// <summary>List every step and say this is real. True to start.</summary>
+    /// <remarks>Cancel is focused and nothing is the default, as in <see cref="ConfirmApproval"/>.</remarks>
+    private bool ConfirmTest(DraftTestOffer offer)
+    {
+        var start = false;
+        var body = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        body.Children.Add(Fluent.Body(
+            "This runs for real, once. What it does can't be undone."));
+        body.Children.Add(StepList(offer.Steps));
+        body.Children.Add(Fluent.Caption(
+            "This window moves out of the way first. "
+            + (fileName is null
+                ? "The hotkey stays off until you save."
+                : "The hotkey keeps running the saved version until you save.")));
+
+        Window? window = null;
+        var cancel = Fluent.TextButton("Cancel", () => window!.Close());
+        cancel.IsCancel = true;
+        AutomationProperties.SetName(cancel, "Cancel");
+
+        var go = Fluent.Primary("Start test", Fluent.Play, () =>
+        {
+            start = true;
+            window!.Close();
+        });
+
+        AutomationProperties.SetName(go, "Start test");
+
+        window = Fluent.QuestionDialog(owner, "Test this automation?", body, cancel, go);
+        window.Loaded += (_, _) => cancel.Focus();
+        window.ShowDialog();
+        return start;
+    }
+
+    /// <summary>The steps, numbered, one per line, scrolling when there are many.</summary>
+    private static ScrollViewer StepList(IReadOnlyList<string> steps)
+    {
+        var lines = new StackPanel();
+
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var line = Fluent.Body($"{i + 1}. {steps[i]}");
+            line.TextWrapping = TextWrapping.Wrap;
+            line.Margin = new Thickness(0, 0, 0, 4);
+            lines.Children.Add(line);
+        }
+
+        var scroller = Scroller(lines);
+        scroller.MaxHeight = 260;
+        scroller.Margin = new Thickness(0, 12, 0, 12);
+        return scroller;
     }
 
     private void Save()
@@ -1134,7 +1238,7 @@ internal sealed class BuilderView : Grid
         // happens, not after. Only asked when the draft would actually save: a draft with problems
         // goes straight to SaveDraft, which reports them, rather than asking the user to approve
         // something that is then refused.
-        if (WouldSave(draft) && !ConfirmApproval(draft))
+        if (WouldSave(draft) is { } preview && !ConfirmApproval(draft, preview))
         {
             SayCaption("Not saved. Your changes are still here.", error: false);
             return;
@@ -1165,11 +1269,18 @@ internal sealed class BuilderView : Grid
             return;
         }
 
-        var problems = result.Problems.Count > 0
-            ? result.Problems
-            : [new DraftProblem(null, null, "It didn't save, and no reason was given. Your changes are still here.")];
+        Refuse(
+            result.Problems.Count > 0
+                ? result.Problems
+                : [new DraftProblem(null, null, "It didn't save, and no reason was given. Your changes are still here.")],
+            "saving");
+    }
 
+    /// <summary>Show what stops the draft being saved or tested, and go to the first of them.</summary>
+    private void Refuse(IReadOnlyList<DraftProblem> problems, string before)
+    {
         var (shown, first) = ShowProblems(problems);
+        blocked = before;
         SayCaption(Things(Math.Max(shown, 1), selected: first is not null), error: true);
 
         if (first is not null)
@@ -1183,19 +1294,14 @@ internal sealed class BuilderView : Grid
         }
     }
 
-    private void SetSaving(bool on)
+    private void SetSaving(bool on, bool testing = false)
     {
         saving = on;
         saveButton.IsEnabled = !on;
         cancelButton.IsEnabled = !on;
-        testButton.IsEnabled = !on && testButton.IsEnabled;
+        testButton.IsEnabled = !on;
         formScroller.IsEnabled = !on;
-        saveLabel.Text = on ? "Saving…" : SaveText;
-
-        if (!on)
-        {
-            UpdateTestable();
-        }
+        saveLabel.Text = on && !testing ? "Saving…" : SaveText;
     }
 
     // ------------------------------------------------------------------ keys

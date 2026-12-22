@@ -60,11 +60,12 @@ Do first, in this order:
 - [x] **Open any app.** List the apps installed on the PC and add Browse. See
       [the safety note](#letting-people-pick-any-app). Store apps and self-updating apps still need
       checking on Windows: BLD-FLD-01 to 01f in the [test plan](docs/qa/builder-test-plan.md).
-- [ ] **Test before saving.** Build the flow in [Testing before saving](#testing-before-saving).
+- [x] **Test before saving.** Build the flow in [Testing before saving](#testing-before-saving).
+      "Run only this step" is not built.
 - [x] **Hide "Describe it with AI"** until Goal 3. Today it copies a prompt that only works with
       this repository open. Keep "Paste a plan" for advanced users, and label it that way.
-- [ ] **Add automated tests for `AutomationRunner`:** the panic key and the one-run-at-a-time
-      rule. They have none, and test-before-save builds on them.
+- [x] **Add automated tests for `AutomationRunner`:** the panic key and the one-run-at-a-time
+      rule. Test-before-save builds on them.
 
 Then fix what confuses people:
 
@@ -189,8 +190,9 @@ A hotkey can be saved untested, with a "Not tested" label, because some cannot s
 at that moment. "Run only this step" is offered only for steps that stand alone, such as opening
 an app: pasting or pressing Play acts on whatever window is in front.
 
-What the code needs: a way to run an unsaved draft through `AutomationRunner`, and a link from a
-failed action back to its form step. **This changes safety control 4** and needs its own tests.
+Where it lives: `DraftTestGate` in the engine decides what may be tested, with its own tests. **It
+changes safety control 4.** A hand-written step whose JSON was edited in the builder must be saved
+before it can be tested, because that JSON may have been pasted.
 
 ## Safety controls
 
@@ -213,8 +215,9 @@ Requirements, not polish. Code comments refer to these by number, so do not renu
    DPAPI, in a folder only the user and SYSTEM can write to. Saving from the builder approves,
    because the person just built and read it. A file that arrives any other way, or changes
    outside the app, stays inert until a person reviews it.
-   *Proposed for Goal 1:* one test run of an unsaved draft, only for a workflow open in the
-   builder and only for that exact version. Never for a pasted, imported or changed file.
+   *One exception:* the person may start one test run of an unsaved draft, only for a workflow open
+   in the builder and only for the exact version whose steps they were just shown. Never for a
+   pasted, imported or changed file. It approves nothing and turns nothing on.
 5. **Ask before closing an app, every run.** The prompt says how many processes will close. It
    does not appear when there is nothing to close.
 6. **Never log secrets.** Typed text, clipboard content and prompt answers are kept out of logs,

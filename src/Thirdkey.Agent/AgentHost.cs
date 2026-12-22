@@ -42,6 +42,9 @@ public static class AgentHost
     /// </remarks>
     private static IReadOnlyList<KeyName> PanicChord => HotkeyChord.Panic;
 
+    /// <summary>Whether pressing the panic key would work right now. No test run starts while paused.</summary>
+    private static volatile PanicKeyState panicKey = PanicKeyState.Unavailable;
+
     /// <summary>
     /// Guards against a second agent running.
     /// </summary>
@@ -178,7 +181,12 @@ public static class AgentHost
             StringComparer.OrdinalIgnoreCase);
 
         // Every execution goes through here, whether a key started it or the dashboard did.
-        var runner = new AutomationRunner(executor, lastRuns);
+        var runner = new AutomationRunner(
+            executor,
+            AgentLog.Line,
+            AgentLog.Raw,
+            (name, result) => lastRuns[name] = new RunRecord(
+                DateTimeOffset.Now, result.Succeeded, result.UnverifiedCount, result.ToTranscript()));
 
         // Opens an automation where it can be fixed. Set once the dashboard's host exists.
         Action<string> fix = _ => { };
@@ -220,6 +228,7 @@ public static class AgentHost
         // Releases every chord, and puts them all back when the caller is done with it.
         IDisposable Suspend()
         {
+            panicKey = PanicKeyState.Paused;
             host.UnregisterAll();
             return new Restore(Rebind);
         }
@@ -233,6 +242,7 @@ public static class AgentHost
             lastRuns,
             versions,
             runner,
+            new DraftTestGate(runner, () => panicKey, policy),
             desktop.Resolver,
             new JsonSettingsStorage(AgentPaths.Settings, AgentLog.Line));
 
@@ -330,13 +340,15 @@ public static class AgentHost
                 return;
             }
 
-            if (attempt.Record?.Succeeded != true && !watcher.EndedByPerson)
+            if (attempt.Result?.Succeeded != true && !watcher.EndedByPerson)
             {
                 var problem = watcher.Failure().ToString();
 
-                if (attempt.Record is { } record)
+                // The runner has just recorded this run. No result means it recorded none, and what
+                // is there belongs to an earlier one.
+                if (attempt.Result is not null && lastRuns.TryGetValue(name, out var record))
                 {
-                    lastRuns[name] = record with { Problem = problem };
+                    lastRuns.TryUpdate(name, record with { Problem = problem }, record);
                 }
 
                 RunNotice.Show($"{plan.Name} didn't finish", problem, "Fix it", () => fix(name));
@@ -515,6 +527,7 @@ public static class AgentHost
     private static void RegisterPanic(HotkeyHost host)
     {
         var result = host.Register("__panic", PanicChord);
+        panicKey = result.Registered ? PanicKeyState.Live : PanicKeyState.Unavailable;
 
         AgentLog.Line(result.Registered
             ? "Panic key   Ctrl+Alt+Shift+Esc — stops a running automation."

@@ -26,7 +26,7 @@ namespace Thirdkey.Agent;
 /// no chord for it would be worse than no dashboard, because the user would stop believing the
 /// one screen that is supposed to tell them the truth.
 /// </remarks>
-internal sealed class DashboardHost(
+internal sealed partial class DashboardHost(
     AutomationStore store,
     PolicyOptions policy,
     Action rebind,
@@ -35,6 +35,7 @@ internal sealed class DashboardHost(
     ConcurrentDictionary<string, RunRecord> lastRuns,
     IVersionStore versions,
     AutomationRunner runner,
+    DraftTestGate drafts,
     AppResolver apps,
     ISettingsStorage settings) : IDashboardHost
 {
@@ -58,7 +59,7 @@ internal sealed class DashboardHost(
             return "Review and approve it first — a test run is a real run.";
         }
 
-        return runner.IsBusy ? "Another automation is still running." : null;
+        return drafts.WhyNotNow();
     }
 
     /// <summary>
@@ -88,7 +89,7 @@ internal sealed class DashboardHost(
         }
 
         var attempt = await runner
-            .RunAsync(fileName, plan, "test run", new Relay(steps), cancellationToken)
+            .RunAsync(fileName, plan, "test run", new Relay(steps), stop: cancellationToken)
             .ConfigureAwait(false);
 
         if (attempt.Refusal is { } why)
@@ -96,17 +97,17 @@ internal sealed class DashboardHost(
             return new TestRunResult(false, 0, why, "");
         }
 
-        if (attempt.Record is not { } record)
+        if (attempt.Result is not { } result)
         {
             return new TestRunResult(
                 false, 0, "The engine failed unexpectedly. The log has the details.", "");
         }
 
         return new TestRunResult(
-            record.Succeeded,
-            record.Unverified,
-            record.Succeeded ? null : "The run did not finish. See the steps above.",
-            record.Transcript);
+            result.Succeeded,
+            result.UnverifiedCount,
+            result.Succeeded ? null : "The run did not finish. See the steps above.",
+            result.ToTranscript());
     }
 
     /// <summary>
@@ -898,7 +899,8 @@ internal sealed class DashboardHost(
                         _ => StepCheck.Incomplete,
                     })),
             ],
-            problems.Count == 0 && compiled.CanSave);
+            problems.Count == 0 && compiled.CanSave,
+            problems.Count == 0 && IsTested(compiled, replacingFileName));
     }
 
     public DraftSaveResult SaveDraft(BuilderDraft draft, string? replacingFileName)
@@ -953,6 +955,7 @@ internal sealed class DashboardHost(
 
         AgentLog.Line(
             $"{(replacing ? "Updated" : "Created")} {fileName} in the builder; approved on save.");
+        CarryOverTested(fileName, json);
         rebind();
         return new DraftSaveResult(fileName, []);
 
@@ -1043,7 +1046,14 @@ internal sealed class DashboardHost(
     /// Turn the UI's draft into Core's and compile it, collecting every problem in the UI's terms.
     /// </summary>
     private DraftCompilation CompileDraft(
-        BuilderDraft draft, string? replacingFileName, out IReadOnlyList<DraftProblem> problems)
+        BuilderDraft draft, string? replacingFileName, out IReadOnlyList<DraftProblem> problems) =>
+        CompileDraft(draft, replacingFileName, out problems, out _);
+
+    private DraftCompilation CompileDraft(
+        BuilderDraft draft,
+        string? replacingFileName,
+        out IReadOnlyList<DraftProblem> problems,
+        out Draft source)
     {
         var found = new List<DraftProblem>();
         var unreadable = new HashSet<int>();
@@ -1089,15 +1099,17 @@ internal sealed class DashboardHost(
             }
         }
 
+        source = new Draft
+        {
+            Name = draft.Name ?? "",
+            Description = draft.Description,
+            Hotkey = draft.Hotkey ?? [],
+            Steps = steps,
+            ExtraVariables = extra,
+        };
+
         var compiled = DraftCompiler.Compile(
-            new Draft
-            {
-                Name = draft.Name ?? "",
-                Description = draft.Description,
-                Hotkey = draft.Hotkey ?? [],
-                Steps = steps,
-                ExtraVariables = extra,
-            },
+            source,
             new CompileOptions
             {
                 Policy = DraftPolicy,

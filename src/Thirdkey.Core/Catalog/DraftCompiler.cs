@@ -86,6 +86,11 @@ public sealed record DraftCompilation(
 {
     /// <summary>True only for a complete draft whose plan passed schema and policy validation.</summary>
     public bool CanSave => Plan is not null && Json is not null && Errors.Count == 0;
+
+    /// <summary>The draft step a top-level action of <see cref="Plan"/> came from, or null.</summary>
+    public int? StepOf(int actionIndex) =>
+        Steps.FirstOrDefault(s =>
+            actionIndex >= s.FirstAction && actionIndex < s.FirstAction + s.ActionCount)?.Step;
 }
 
 /// <summary>

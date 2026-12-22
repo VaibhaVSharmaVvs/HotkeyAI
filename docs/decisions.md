@@ -80,6 +80,10 @@ runs on its own.
 the right one. "Unverified" is the engine's word about one step. "Tested" is the person's word
 about the whole hotkey, is tied to the exact version, and never decides whether it may run.
 
+**An unsaved draft can be tested once.** This is the only way anything runs unapproved. The app holds
+the version it listed and hands out a single-use ticket, so what runs cannot differ from what was
+shown. A yes to "Did it do what you wanted?" is stored against that exact content.
+
 **A test run is a real run.** A dry run would miss the failures worth finding, which only happen
 against real windows.
 

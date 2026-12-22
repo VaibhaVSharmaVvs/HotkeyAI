@@ -161,7 +161,7 @@ public sealed class WindowsWindows : IWindows
     /// once for the window that won.
     /// </para>
     /// </remarks>
-    private static List<(nint Handle, string Title)> Candidates()
+    internal static List<(nint Handle, string Title)> Candidates()
     {
         var found = new List<(nint, string)>();
 

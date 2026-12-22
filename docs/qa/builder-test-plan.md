@@ -35,8 +35,8 @@ behind the behaviour are in [`docs/decisions.md`](../decisions.md).
 2. **An unmatched builder step stays together as one Advanced card.** For example, a hand-edited
    *Open an app* is one card holding `launch_process` and `wait_for_window`. Actions with no
    `origin` (V1 plans) are one card each.
-3. **An unsaved draft cannot be test-run yet.** Goal 1 in `PLAN.md` changes this. When it does,
-   replace BLD-RUN-01 with cases for the flow in *Testing before saving*.
+3. **An unsaved draft can be tested once per press of Test.** `DraftTestGate` decides what may run,
+   and `DraftTestGateTests` and `AutomationRunnerTests` cover it. The cases below check the windows.
 4. **Three bugs this plan used to list are fixed** and covered by automated tests: duplicate ids
    after moving an Advanced card (BLD-ADV-05), `[null]` in Edit as JSON (BLD-ADV-06) and fixed
    waits over 120 s (BLD-LIM-07). Check them by hand once.
@@ -189,15 +189,25 @@ appears **under that field** and that the step badge turns red.
 
 | ID | Pri | Steps | Expected |
 |---|---|---|---|
-| BLD-RUN-01 | P1 | New, unsaved draft | Test run is disabled, or explains that the automation must be saved first (implementation note 3). It never runs an unapproved draft |
+| BLD-RUN-01 | P0 | New, unsaved draft with no errors, choose **Test** | Every step is listed, with a warning that it is real and cannot be undone. Cancel has the focus and runs nothing. The hotkey does nothing afterwards |
+| BLD-RUN-06 | P1 | Draft with an error, choose **Test** | *1 thing to fix before testing. It's selected.* Nothing runs |
+| BLD-RUN-07 | P0 | Click into Notepad, open the app, build *Paste a snippet*, Test, Start | The app minimises, and the text lands in Notepad and never in the app. The small test window does not take the focus |
+| BLD-RUN-08 | P0 | Draft with Wait 20 seconds, Test, Start. Press the panic key. Repeat with **Stop** | Both stop it within about 100 ms. *Test stopped.* No step is marked as failed |
+| BLD-RUN-09 | P1 | Draft that opens an app that is not installed as step 2, Test, Start | The test window names step 2. Back in the form, step 2 shows why, until something is edited |
+| BLD-RUN-10 | P1 | Finish a test and answer Yes, then save | The footer says *Tested.* The list row does not say *Not tested* |
+| BLD-RUN-11 | P1 | Answer No, or edit anything after a Yes, then save | The approval box says it is not tested, and the row says *Not tested* |
+| BLD-RUN-12 | P0 | Edit an Advanced step's JSON, then Test | Refused: it has to be saved first |
+| BLD-RUN-13 | P0 | Open an automation for editing, change its file in a text editor, then Test | Refused: it was changed outside the builder |
+| BLD-RUN-14 | P1 | Another app holds Ctrl+Alt+Shift+Esc | The test window says to use Stop |
+| BLD-RUN-15 | P1 | During a test, choose Dashboard in the tray menu | The form is greyed out and the window cannot be closed until the test ends |
 | BLD-RUN-02 | P1 | Saved automation, Test run from the list | The running step is highlighted, the run stops at a failing step, and the transcript is available |
 | BLD-RUN-03 | P0 | During a test run of BLD-NEW-02, press the panic key (Ctrl+Alt+Shift+Esc) while the Wait step runs | The run stops within about 100 ms. No further step runs. The result reads stopped |
 | BLD-RUN-04 | P0 | Start a hotkey capture, then try to start a test run | The run is impossible while hotkeys are suspended |
 | BLD-RUN-05 | P0 | Save an automation with *Close an app* (Notepad) and run it | The per-run confirmation overlay still appears. Approval on save does not skip it |
-| BLD-RUN-06 | P0 | An automation that opens an app you do not have. Press its hotkey while typing in another app | A message in the corner names the step and the reason, with **Fix it** and **Dismiss**. Typing is not interrupted, and clicking **Dismiss** does not take focus. It goes after about 12 seconds, but not while the pointer is on it |
-| BLD-RUN-07 | P1 | BLD-RUN-06, with the dashboard open, then closed | The open list says **Didn't finish** at once. **Fix it** opens the automation in the form with the reason at the top. With unsaved changes in another automation, it asks first |
-| BLD-RUN-08 | P1 | Cancel a picker or a question, decline to close an app, or press the panic key | No failure message: you chose to stop it |
-| BLD-RUN-09 | P2 | Press a second hotkey while one is still running | A message says the last hotkey is still running and how to stop it |
+| BLD-RUN-16 | P0 | An automation that opens an app you do not have. Press its hotkey while typing in another app | A message in the corner names the step and the reason, with **Fix it** and **Dismiss**. Typing is not interrupted, and clicking **Dismiss** does not take focus. It goes after about 12 seconds, but not while the pointer is on it |
+| BLD-RUN-17 | P1 | BLD-RUN-16, with the dashboard open, then closed | The open list says **Didn't finish** at once. **Fix it** opens the automation in the form with the reason at the top. With unsaved changes in another automation, it asks first |
+| BLD-RUN-18 | P1 | Cancel a picker or a question, decline to close an app, or press the panic key | No failure message: you chose to stop it |
+| BLD-RUN-19 | P2 | Press a second hotkey while one is still running | A message says the last hotkey is still running and how to stop it |
 
 ## L. Keyboard only
 
