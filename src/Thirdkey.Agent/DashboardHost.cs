@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -348,7 +349,7 @@ internal sealed class DashboardHost(
             a.IsEnabled,
             a.IsRunnable,
             a.Status != ApprovalStatus.Approved && a.Validation.IsValid && a.Plan is not null,
-            a.Plan is { } p ? PlanRenderer.Explain(p) : Problems(a),
+            a.Plan is { } p ? PlanRenderer.Explain(p, policy.PickedApps) : Problems(a),
             Describe(LastRun(a.FileName)),
             a.Health switch
             {
@@ -438,7 +439,7 @@ internal sealed class DashboardHost(
         try
         {
             var plan = JsonSerializer.Deserialize<Automation>(json, DslJson.Options);
-            return plan is null ? "The plan could not be read." : PlanRenderer.Explain(plan);
+            return plan is null ? "The plan could not be read." : PlanRenderer.Explain(plan, policy.PickedApps);
         }
         catch (JsonException ex)
         {
@@ -684,7 +685,8 @@ internal sealed class DashboardHost(
                                 f.Default,
                                 [.. f.Options.Select(o => new BuilderChoice(o.Value, o.Label))],
                                 f.Help,
-                                f.NeedsProcess)),
+                                f.NeedsProcess,
+                                f.TakesPath)),
                         ])),
                 ])),
     ];
@@ -710,7 +712,101 @@ internal sealed class DashboardHost(
             .OrderBy(a => a.DisplayName, StringComparer.OrdinalIgnoreCase)
             .Select(a => new BuilderApp(
                 a.Name, a.DisplayName, apps.Resolve(a.Name) is not null, a.ProcessName is not null)),
+        .. AgentStore.PickedApps.All
+            .OrderBy(a => a.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .Select(a => Offer(a, AppFinder.IsInstalled(a))),
     ];
+
+    /// <summary>
+    /// Apps seen in this session but not on the list yet. The builder can preview a step that uses
+    /// one; nothing can run it until <see cref="SaveDraft"/> puts it on the list.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, PickedApp> offered = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The policy for drafts only. Files from the folder or a paste use the real one.</summary>
+    private PolicyOptions DraftPolicy => policy with { PickedApps = new WithOffered(policy.PickedApps, offered) };
+
+    private sealed class WithOffered(
+        IPickedApps saved, ConcurrentDictionary<string, PickedApp> offered) : IPickedApps
+    {
+        public PickedApp? Find(string? name) =>
+            name is null ? null : saved.Find(name) ?? offered.GetValueOrDefault(name);
+    }
+
+    public async Task<IReadOnlyList<BuilderApp>> FindAppsAsync()
+    {
+        var found = await Task.Run(() => AppFinder.Find(AgentLog.Line)).ConfigureAwait(false);
+        var offers = new List<BuilderApp>();
+
+        foreach (var app in found)
+        {
+            var (known, repeats) = apps.CompareToKnown(app);
+
+            if (!repeats)
+            {
+                offered[app.Name] = app;
+                offers.Add(Offer(app, isInstalled: true) with { Replaces = known });
+            }
+        }
+
+        return offers;
+    }
+
+    public BrowsedApp AddBrowsedApp(string path)
+    {
+        var (app, refusal) = AppFinder.FromFile(path);
+
+        if (app is null)
+        {
+            return new BrowsedApp(null, refusal);
+        }
+
+        // The same program may already be in the list under its Start menu name. Use that entry
+        // rather than add a second one.
+        if (apps.CompareToKnown(app) is { Repeats: true, Known: { } known }
+            && BuilderApps().FirstOrDefault(a => a.Name == known) is { } wellKnown)
+        {
+            return new BrowsedApp(wellKnown, null);
+        }
+
+        if (AgentStore.PickedApps.All.Concat(offered.Values).FirstOrDefault(app.IsSameProgramAs) is { } same)
+        {
+            return new BrowsedApp(Offer(same, isInstalled: true), null);
+        }
+
+        offered[app.Name] = app;
+        return new BrowsedApp(Offer(app, isInstalled: true), null);
+    }
+
+    private static BuilderApp Offer(PickedApp app, bool isInstalled) =>
+        new(
+            app.Name,
+            app.DisplayName,
+            isInstalled,
+            app.ProcessName is not null,
+            app.Location,
+            app.Kind == PickedAppKind.Desktop);
+
+    /// <summary>
+    /// Put the apps this draft's form steps open on this PC's list. Null, or why that failed.
+    /// </summary>
+    /// <remarks>
+    /// Form steps only. An app named in an advanced step's JSON was typed or pasted, not picked.
+    /// </remarks>
+    private string? KeepPickedApps(BuilderDraft draft)
+    {
+        var used = (draft.Steps ?? [])
+            .Where(s => s.AdvancedJson is null)
+            .SelectMany(s => (ActionCatalog.Find(s.ActionId)?.Fields ?? [])
+                .Where(f => f.Kind == FieldKind.App)
+                .Select(f => s.Values?.GetValueOrDefault(f.Name)))
+            .OfType<string>()
+            .Select(name => offered.GetValueOrDefault(name.Trim()))
+            .OfType<PickedApp>()
+            .ToList();
+
+        return AgentStore.PickedApps.Add(used);
+    }
 
     public IReadOnlyList<string> AllowedRoots() => policy.AllowedRoots;
 
@@ -721,7 +817,7 @@ internal sealed class DashboardHost(
         var compiled = CompileDraft(draft, replacingFileName, out var problems);
 
         return new DraftPreview(
-            compiled.Plan is { Actions.Count: > 0 } plan ? PlanRenderer.Explain(plan) : null,
+            compiled.Plan is { Actions.Count: > 0 } plan ? PlanRenderer.Explain(plan, DraftPolicy.PickedApps) : null,
             problems,
             [
                 .. compiled.Steps.Select(s => new StepPreview(
@@ -776,6 +872,12 @@ internal sealed class DashboardHost(
         if (replacing && string.IsNullOrEmpty(draft.Revision))
         {
             return Refused(null, null, $"Open {fileName} again from the list before saving it.");
+        }
+
+        // Before the save, which checks the plan against this PC's list.
+        if (KeepPickedApps(draft) is { } notKept)
+        {
+            return Refused(null, null, notKept);
         }
 
         if (store.SaveFromBuilderAndApprove(AgentPaths.Automations, fileName, json, replacing, draft.Revision) is { } why)
@@ -932,7 +1034,7 @@ internal sealed class DashboardHost(
             },
             new CompileOptions
             {
-                Policy = policy,
+                Policy = DraftPolicy,
                 MaxSteps = settings.Read().MaxSteps,
                 BaselineStepCount = BaselineSteps(replacingFileName),
                 MaxRunDuration = ExecutionLimits.Default.MaxDuration,

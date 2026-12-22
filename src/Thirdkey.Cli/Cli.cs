@@ -172,7 +172,7 @@ public static class Cli
             return ExitCode.Invalid;
         }
 
-        Console.WriteLine(PlanRenderer.Explain(automation));
+        Console.WriteLine(PlanRenderer.Explain(automation, AgentStore.PickedApps));
         return ExitCode.Ok;
     }
 
@@ -213,7 +213,7 @@ public static class Cli
 
         var automation = JsonSerializer.Deserialize<Automation>(json, DslJson.Options)!;
 
-        Console.WriteLine(PlanRenderer.Explain(automation));
+        Console.WriteLine(PlanRenderer.Explain(automation, AgentStore.PickedApps));
 
         if (args.Contains("--dry-run", StringComparer.Ordinal))
         {
@@ -245,7 +245,7 @@ public static class Cli
                 ? new WpfPrompts()
                 : (IPrompts)new ConsolePrompts();
 
-            var desktop = new WindowsDesktop(prompts);
+            var desktop = new WindowsDesktop(prompts, new AppResolver(policy.PickedApps));
             var executor = new PlanExecutor(desktop, new PathGuard(policy.AllowedRoots, new WindowsRealPath()));
             // Ctrl+C here, not the panic key — this is a console run, and saying "panic key" would
             // describe a keypress that is not even registered.
@@ -312,6 +312,7 @@ public static class Cli
         return PolicyOptions.Default with
         {
             AllowedRoots = string.IsNullOrEmpty(home) ? [] : [home],
+            PickedApps = AgentStore.PickedApps,
         };
     }
 

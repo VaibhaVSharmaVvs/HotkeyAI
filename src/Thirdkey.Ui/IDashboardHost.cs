@@ -159,8 +159,10 @@ public sealed record BuilderChoice(string Value, string Label);
 /// <param name="Help">One line of help under the field, or null.</param>
 /// <param name="NeedsTargetableApp">
 /// For an App field: offer only apps with <see cref="BuilderApp.CanTarget"/>, because this action
-/// acts on the app's window or process rather than launching it.
+/// acts on the app's window or process rather than launching it. For a Bool field: it can only be on
+/// for such an app.
 /// </param>
+/// <param name="NeedsPathApp">For an App field: offer only apps with <see cref="BuilderApp.TakesPath"/>.</param>
 public sealed record BuilderField(
     string Name,
     string Label,
@@ -169,7 +171,8 @@ public sealed record BuilderField(
     string? DefaultValue,
     IReadOnlyList<BuilderChoice> Choices,
     string? Help,
-    bool NeedsTargetableApp);
+    bool NeedsTargetableApp,
+    bool NeedsPathApp = false);
 
 /// <summary>One action the user can pick for a step.</summary>
 /// <param name="Id">Stable id; what <see cref="BuilderStep.ActionId"/> holds.</param>
@@ -190,7 +193,24 @@ public sealed record BuilderActionGroup(string Name, IReadOnlyList<BuilderAction
 /// Whether actions that switch to, close, maximize or wait for the app can use it. False where the
 /// app's process cannot be named reliably (File Explorer, PowerShell, Teams, Outlook).
 /// </param>
-public sealed record BuilderApp(string Name, string DisplayName, bool IsInstalled, bool CanTarget);
+/// <param name="Location">What will be started, for an app found on this PC. Null for a known app.</param>
+/// <param name="TakesPath">Whether it can be opened with a file or folder.</param>
+/// <param name="Replaces">
+/// The <c>Name</c> of a known app this is a working copy of. Offer this one in its place.
+/// </param>
+public sealed record BuilderApp(
+    string Name,
+    string DisplayName,
+    bool IsInstalled,
+    bool CanTarget,
+    string? Location = null,
+    bool TakesPath = true,
+    string? Replaces = null);
+
+/// <summary>The outcome of choosing a program file.</summary>
+/// <param name="App">The app to select, or null if it cannot be used.</param>
+/// <param name="Problem">Why not, phrased for the user.</param>
+public sealed record BrowsedApp(BuilderApp? App, string? Problem);
 
 /// <summary>One step of the form.</summary>
 /// <param name="ActionId">
@@ -484,6 +504,15 @@ public interface IDashboardHost
 
     /// <summary>The apps the App picker can offer, with whether each is installed here.</summary>
     IReadOnlyList<BuilderApp> BuilderApps();
+
+    /// <summary>
+    /// Look through the Start menu for more apps. Runs in the background. Nothing found can be opened
+    /// by a hotkey until a step using it is saved.
+    /// </summary>
+    Task<IReadOnlyList<BuilderApp>> FindAppsAsync();
+
+    /// <summary>Offer a program file the user browsed to.</summary>
+    BrowsedApp AddBrowsedApp(string path);
 
     /// <summary>
     /// The folders automations may use. Start folder and file dialogs in one of these; a path

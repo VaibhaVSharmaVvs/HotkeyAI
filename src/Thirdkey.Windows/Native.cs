@@ -374,5 +374,31 @@ internal static partial class Native
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool FreeConsole();
 
+    // ------------------------------- installed apps -------------------------------
+
+    [LibraryImport("shell32.dll")]
+    internal static partial int SHGetKnownFolderPath(in Guid id, uint flags, nint token, out nint path);
+
+    [LibraryImport("shell32.dll")]
+    internal static partial int SHGetKnownFolderItem(
+        in Guid id, uint flags, nint token, in Guid interfaceId, out nint item);
+
+    [LibraryImport("shell32.dll", EntryPoint = "CommandLineToArgvW", StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial nint CommandLineToArgv(string commandLine, out int count);
+
+    [LibraryImport("kernel32.dll")]
+    internal static partial nint LocalFree(nint memory);
+
+    [LibraryImport("ole32.dll")]
+    internal static partial int CoAllowSetForegroundWindow(nint unknown, nint reserved);
+
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    internal static unsafe partial uint GetPackagesByPackageFamily(
+        string family, ref uint count, char** names, ref uint bufferLength, char* buffer);
+
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    internal static unsafe partial uint GetPackagePathByFullName(
+        string package, ref uint pathLength, char* path);
+
     internal static StringBuilder Unused { get; } = new();
 }

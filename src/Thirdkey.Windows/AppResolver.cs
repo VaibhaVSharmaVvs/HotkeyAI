@@ -1,3 +1,4 @@
+using Thirdkey.Core.Policy;
 using Thirdkey.Engine.Platform;
 using Microsoft.Win32;
 
@@ -20,7 +21,7 @@ namespace Thirdkey.Windows;
 /// last because it is the least trustworthy: anything can put an executable on it.
 /// </para>
 /// </remarks>
-public sealed class AppResolver
+public sealed class AppResolver(IPickedApps? picked = null)
 {
     private const string AppPathsKey =
         @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\";
@@ -135,6 +136,12 @@ public sealed class AppResolver
     /// </remarks>
     public AppResolution ResolveForLaunch(string logicalName)
     {
+        // Known names first, so a picked app can never stand in for one.
+        if (!Candidates.ContainsKey(logicalName) && picked?.Find(logicalName) is { } app)
+        {
+            return ResolvePicked(app);
+        }
+
         if (Resolve(logicalName) is not { } resolved)
         {
             return AppResolution.None;
@@ -165,6 +172,73 @@ public sealed class AppResolver
             + "in. A logical app name is looked up through the registry and PATH, both of which "
             + "this account can write, so a resolved path outside the install directories is "
             + "treated as redirection rather than an installation.");
+    }
+
+    /// <summary>
+    /// The known app this one is a copy of, and whether offering both would only repeat it.
+    /// </summary>
+    /// <remarks>
+    /// When the known app would be refused at launch, because it installs itself outside
+    /// <see cref="TrustedRoots"/>, the copy is the one that works and is not a repeat.
+    /// </remarks>
+    public (string? Known, bool Repeats) CompareToKnown(PickedApp app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+
+        var executable = (app.ProcessName ?? Path.GetFileNameWithoutExtension(app.Target)) + ".exe";
+        var known = Candidates
+            .FirstOrDefault(c => c.Value.Contains(executable, StringComparer.OrdinalIgnoreCase)).Key;
+
+        if (known is null)
+        {
+            return (null, false);
+        }
+
+        // A shortcut with options, such as a browser profile, is its own thing.
+        var startedByUpdater = !string.Equals(
+            Path.GetFileName(app.Target), executable, StringComparison.OrdinalIgnoreCase);
+
+        if (app.Kind == PickedAppKind.Desktop && app.Arguments.Count > 0 && !startedByUpdater)
+        {
+            return (null, false);
+        }
+
+        if (ResolveForLaunch(known).Path is not { } launches)
+        {
+            return (known, false);
+        }
+
+        // Two installs of the same program both stay in the list.
+        return app.Kind == PickedAppKind.Store
+            || startedByUpdater
+            || string.Equals(launches, Path.GetFullPath(app.Target), StringComparison.OrdinalIgnoreCase)
+                ? (known, true)
+                : (null, false);
+    }
+
+    private static AppResolution ResolvePicked(PickedApp app)
+    {
+        if (PickedAppCheck.Refuse(app) is { } refusal)
+        {
+            return AppResolution.Refused(refusal) with { DisplayName = app.DisplayName };
+        }
+
+        if (!AppFinder.IsInstalled(app))
+        {
+            return AppResolution.None with { DisplayName = app.DisplayName };
+        }
+
+        return app.Kind == PickedAppKind.Store
+            ? AppResolution.None with { DisplayName = app.DisplayName, StoreId = app.Target }
+            : AppResolution.At(app.Target) with
+            {
+                DisplayName = app.DisplayName,
+                FixedArguments = app.Arguments,
+
+                // Its own folder, as when it is opened from File Explorer. Some apps look there
+                // for their files.
+                StartIn = Path.GetDirectoryName(app.Target),
+            };
     }
 
     private static string? Probe(string logicalName)

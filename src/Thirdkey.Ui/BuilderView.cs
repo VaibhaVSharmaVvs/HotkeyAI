@@ -473,7 +473,7 @@ internal sealed class BuilderView : Grid
 
         var text = Fluent.Body(
             $"Saving approves \u201c{name}\u201d. From now on, pressing {keys} runs its {steps} "
-            + $"without asking first. {after}");
+            + $"without asking first. {after}{PickedAppLines(draft)}");
         text.Margin = new Thickness(0, 12, 0, 0);
 
         Window? window = null;
@@ -495,6 +495,24 @@ internal sealed class BuilderView : Grid
         window.Loaded += (_, _) => cancel.Focus();
         window.ShowDialog();
         return approved;
+    }
+
+    /// <summary>
+    /// Which programs the picked apps are. Approving adds them to this PC's list, and a name alone
+    /// does not say what will be started.
+    /// </summary>
+    private string PickedAppLines(BuilderDraft draft)
+    {
+        var lines = draft.Steps
+            .Where(s => !s.IsAdvanced)
+            .SelectMany(s => s.Values.Values)
+            .Select(context.App)
+            .Where(a => a?.Location is not null)
+            .Distinct()
+            .Select(a => $"\n\u2022 {a!.DisplayName}: {a.Location}")
+            .ToList();
+
+        return lines.Count == 0 ? "" : $"\n\nIt can start:{string.Concat(lines)}";
     }
 
     // ------------------------------------------------------------------ editing

@@ -143,6 +143,9 @@ public sealed partial class PlanExecutor
         // variable holding clipboard or prompt text.
         string loggableExecutable;
 
+        IReadOnlyList<string> always = [];
+        string? startIn = null;
+
         if (action.App is { } app)
         {
             var resolved = await desktop.Processes.ResolveAsync(app, token).ConfigureAwait(false);
@@ -151,7 +154,30 @@ public sealed partial class PlanExecutor
             // saying out loud, where "not installed" would hide it.
             if (resolved.Refusal is { } refusal)
             {
-                return (StepOutcome.Failed, $"Refused to launch \"{app}\": {refusal}");
+                return (StepOutcome.Failed, $"Refused to launch \"{resolved.DisplayName ?? app}\": {refusal}");
+            }
+
+            if (resolved.StoreId is { } storeId)
+            {
+                var name = resolved.DisplayName ?? app;
+
+                // The validator refuses this too. Checked again because dropping the arguments
+                // would open the app and report success for a step that did not do its job.
+                if (action.Argv.Count > 0 || action.WorkingDirectory is not null)
+                {
+                    return (StepOutcome.Failed,
+                        $"{name} is a Store app, and it cannot be opened with a file, a folder or options.");
+                }
+
+                await desktop.Processes.LaunchStoreAppAsync(storeId, token).ConfigureAwait(false);
+                return (StepOutcome.Succeeded, $"Launched {name} ({storeId}).");
+            }
+
+            if (resolved.Path is null && resolved.DisplayName is { } picked)
+            {
+                return (StepOutcome.Failed,
+                    $"{picked} was not found. It may have been moved, updated or uninstalled. "
+                    + "Edit this hotkey and choose the app again.");
             }
 
             if (resolved.Path is null)
@@ -165,6 +191,8 @@ public sealed partial class PlanExecutor
             // than anything the plan supplied. Nothing to redact.
             executable = resolved.Path;
             loggableExecutable = resolved.Path;
+            always = resolved.FixedArguments ?? [];
+            startIn = resolved.StartIn;
         }
         else
         {
@@ -180,7 +208,7 @@ public sealed partial class PlanExecutor
             }
         }
 
-        var argv = action.Argv.Select(run.Variables.Interpolate).ToList();
+        List<string> argv = [.. always, .. action.Argv.Select(run.Variables.Interpolate)];
         var working = action.WorkingDirectory is null
             ? (Resolved?)null
             : Both(run, action.WorkingDirectory);
@@ -192,7 +220,7 @@ public sealed partial class PlanExecutor
         }
 
         await desktop.Processes
-            .LaunchAsync(executable, argv, working?.Value, token)
+            .LaunchAsync(executable, argv, working?.Value ?? startIn, token)
             .ConfigureAwait(false);
 
         // argv is counted, never listed — it may hold clipboard text too, and a count is all the
