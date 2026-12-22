@@ -103,8 +103,9 @@ key also shows in Task Manager, where people look for software like this.
 
 ## Renaming the app
 
-No name is chosen. "AI" in the name is misleading, because the app works without it. Candidates
-were Keywright, Keyflow, Chordal, Onpress, Lever and Cue. None has been checked for availability.
+The new name is **Thirdkey**. "AI" in the old name is misleading, because the app works without it.
+The name has not been cleared: trademark, domain, Microsoft Store and winget searches and a legal
+check come before release. The code still says Hotkey AI.
 
 Most of a rename is mechanical. Three parts are not:
 
@@ -118,8 +119,8 @@ Most of a rename is mechanical. Three parts are not:
 Done when a PC with approved hotkeys upgrades and every one is still approved, still works, and
 starts at login once.
 
-The icon needs replacing too. Its gradients blur at 16 px in the tray. The new one should be flat,
-work in one colour on light and dark taskbars, and be checked at 100% and 150% scaling.
+A new logo is chosen but not in the app yet. The old one's gradients blur at 16 px in the tray.
+Check the new one on light and dark taskbars at 100% and 150% scaling.
 
 ## Known limits
 

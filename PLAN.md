@@ -30,7 +30,8 @@ Two rules shape everything:
 | Must it be tested before it can be saved? | No, but an untested one is labelled | Recommended |
 | What does "publish" a hotkey mean? | Approve it and turn it on, on your own PC. Not shared with others | **Open**; the plan assumes this |
 | Which AI provider comes first? | One, chosen by the 30-request test in Goal 3 | **Open** |
-| Which licence, and what name? | See Goal 4 | **Open** |
+| What is the app called? | Thirdkey, with a new logo. Availability and legal checks are still to do | Decided, not cleared |
+| Which licence? | See Goal 4 | **Open** |
 
 ## Where things stand
 
@@ -145,8 +146,10 @@ Before announcing it:
 - [ ] Remove personal folder paths from `examples/` and `tools/`, so the examples work on any PC.
 - [ ] Check dependency terms. JsonSchema.Net 9.4.0 has MIT source, but its ready-made package asks
       some revenue-earning users for a maintenance fee.
-- [ ] Choose a name after a trademark, domain, GitHub, Microsoft Store and winget search. Then
-      follow the [rename rules](docs/decisions.md#renaming-the-app), or existing approvals break.
+- [ ] Clear the name Thirdkey: trademark, domain, GitHub, Microsoft Store and winget searches, and
+      a legal check.
+- [ ] Rename the app on its own branch, following the
+      [rename rules](docs/decisions.md#renaming-the-app), or existing approvals break.
 
 For the release:
 
