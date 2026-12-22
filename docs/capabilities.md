@@ -126,7 +126,7 @@ Block until a matching window exists. Use after launching an application, before
 
 ### `send_keys`
 
-Send one keyboard chord to whichever window currently has focus. Focus the target window first. This is a last resort: prefer launching with arguments, or send_appcommand for media keys, because synthetic input cannot reach windows running at a higher integrity level than this application and will silently do nothing there. Refused when a terminal, the Run box, Start or Windows search is in front, except for chords that only switch or arrange windows, such as ALT+TAB. A chord that opens the Run box, Start or search, such as WIN+R, is sent, but nothing can be typed or pressed after it in the same run.
+Send one keyboard chord to whichever window currently has focus. Focus the target window first. This is a last resort: prefer launching with arguments, or send_appcommand for media keys, because synthetic input cannot reach windows running at a higher integrity level than this application and will silently do nothing there. Refused when a terminal, the Run box, Start or Windows search is in front, except for chords that only switch or arrange windows, such as ALT+TAB. A chord that opens the Run box, Start or search, such as WIN+R, is sent, but nothing can be typed or pressed after it in the same run. In File Explorer's address bar, copying and closing keys are sent, but pasting and ENTER are not.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -135,7 +135,7 @@ Send one keyboard chord to whichever window currently has focus. Focus the targe
 
 ### `type_text`
 
-Type literal text into the focused window. The application refuses to run this when the foreground window is a password field, a credential prompt, a UAC dialog, a terminal, the Run box, Start or Windows search. Never put secrets in a plan — plans are stored as plain JSON on disk.
+Type literal text into the focused window. The application refuses to run this when the foreground window is a password field, a credential prompt, a UAC dialog, a terminal, the Run box, Start, Windows search or File Explorer's address bar. Never put secrets in a plan — plans are stored as plain JSON on disk.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

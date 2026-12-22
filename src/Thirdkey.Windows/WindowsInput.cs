@@ -89,6 +89,12 @@ public sealed class WindowsInput : IInput
             return ValueTask.FromResult(InputHazard.CommandBox);
         }
 
+        if (string.Equals(processName, "explorer", StringComparison.OrdinalIgnoreCase)
+            && ExplorerFocus.IsAddressBar(FocusedControl(thread), processId))
+        {
+            return ValueTask.FromResult(InputHazard.AddressBar);
+        }
+
         if (FocusIsMasked(thread))
         {
             return ValueTask.FromResult(InputHazard.CredentialPrompt);
@@ -160,10 +166,9 @@ public sealed class WindowsInput : IInput
     /// </remarks>
     private static bool FocusIsMasked(uint foregroundThread)
     {
-        var info = new Native.GuiThreadInfo();
-        info.Size = Marshal.SizeOf<Native.GuiThreadInfo>();
+        var focus = FocusedControl(foregroundThread);
 
-        if (!Native.GetGUIThreadInfo(foregroundThread, ref info) || info.Focus == 0)
+        if (focus == 0)
         {
             // No focused control, or a thread that will not answer — which is the ordinary case for
             // a Chromium window. Not a hazard on its own: reporting one here would refuse input to
@@ -171,12 +176,20 @@ public sealed class WindowsInput : IInput
             return false;
         }
 
-        if (!IsEditControl(Native.GetWindowClass(info.Focus)))
+        if (!IsEditControl(Native.GetWindowClass(focus)))
         {
             return false;
         }
 
-        return ((int)Native.GetWindowLongPtr(info.Focus, Native.GWL_STYLE) & Native.ES_PASSWORD) != 0;
+        return ((int)Native.GetWindowLongPtr(focus, Native.GWL_STYLE) & Native.ES_PASSWORD) != 0;
+    }
+
+    /// <summary>The control that has the focus in one thread, or 0.</summary>
+    private static nint FocusedControl(uint thread)
+    {
+        var info = new Native.GuiThreadInfo { Size = Marshal.SizeOf<Native.GuiThreadInfo>() };
+
+        return Native.GetGUIThreadInfo(thread, ref info) ? info.Focus : 0;
     }
 
     public ValueTask<long> ForegroundWindowIdAsync(CancellationToken cancellationToken) =>

@@ -59,7 +59,7 @@ internal static class HelpDialog
         Topic(
             "What hotkeys can't do",
             "They can't type, paste or press keys in a terminal, such as PowerShell or Command Prompt, because the text "
-            + "would run as a command. The Run box, Start and Windows search are blocked for the same reason.",
+            + "would run as a command. The Run box, Start, Windows search and File Explorer's address bar are blocked for the same reason.",
             "They can't type into password boxes, or into apps that run as administrator.");
 
         Topic(

@@ -70,6 +70,9 @@ public enum InputHazard
     /// <summary>Foreground is the Run box, Start or Windows search, which run what is typed.</summary>
     CommandBox,
 
+    /// <summary>Focus is in File Explorer's address bar, which also runs what is typed.</summary>
+    AddressBar,
+
     /// <summary>
     /// The window that was going to receive this input is no longer the one in front.
     /// </summary>

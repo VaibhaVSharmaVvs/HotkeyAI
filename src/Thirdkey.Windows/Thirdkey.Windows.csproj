@@ -13,6 +13,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- UI Automation, for the one check that needs it (ExplorerFocus). It ships with WPF, which the
+         programs that use this project already load. -->
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- DPAPI, for the approval store. Needed explicitly here because this project does not
          reference WPF, which is what supplied it while the store lived in the agent. -->
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.11" />

@@ -437,7 +437,7 @@ public sealed partial class PlanExecutor
 
         // Kept for the rest of the run, whatever comes to the front. The box may not have appeared yet,
         // and nothing says when it has.
-        if (hazard == InputHazard.None && run.OpenedCommandBox)
+        if (hazard is InputHazard.None or InputHazard.AddressBar && run.OpenedCommandBox)
         {
             hazard = InputHazard.CommandBox;
         }
@@ -446,6 +446,11 @@ public sealed partial class PlanExecutor
         if (hazard is InputHazard.Terminal or InputHazard.CommandBox
             && chord is not null
             && TerminalInput.IsWindowChord(chord))
+        {
+            hazard = InputHazard.None;
+        }
+
+        if (hazard == InputHazard.AddressBar && chord is not null && CommandBox.IsSafeInAddressBar(chord))
         {
             hazard = InputHazard.None;
         }
@@ -484,6 +489,10 @@ public sealed partial class PlanExecutor
             InputHazard.CommandBox => (StepOutcome.Failed,
                 "The Run box, Start or Windows search is in front. Hotkeys can't type, paste or press keys "
                 + "there, because the text could run as a command."),
+
+            InputHazard.AddressBar => (StepOutcome.Failed,
+                "File Explorer's address bar has focus. Hotkeys can't type, paste or press Enter there, "
+                + "because the text could run as a command."),
 
             InputHazard.ElevatedWindow => (StepOutcome.Failed,
                 "The focused window runs elevated, so synthetic input cannot reach it. Windows "

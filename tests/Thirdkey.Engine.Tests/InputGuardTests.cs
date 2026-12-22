@@ -351,6 +351,58 @@ public sealed class InputGuardTests
         Assert.True(next.Succeeded, next.ToTranscript());
     }
 
+    [Theory]
+    [InlineData("""{ "type": "type_text", "id": "a1", "text": "hello" }""", false)]
+    [InlineData("""{ "type": "send_keys", "id": "a1", "keys": ["ENTER"] }""", false)]
+    [InlineData("""{ "type": "send_keys", "id": "a1", "keys": ["CTRL","V"] }""", false)]
+    [InlineData("""{ "type": "send_keys", "id": "a1", "keys": ["CTRL","C"] }""", true)]
+    [InlineData("""{ "type": "send_keys", "id": "a1", "keys": ["ALT","TAB"] }""", true)]
+    public async Task TheAddressBarCanBeCopiedFromButNotTypedInto(string action, bool allowed)
+    {
+        var desktop = new FakeDesktop { Hazard = InputHazard.AddressBar };
+
+        var result = await Executor(desktop).RunAsync(Plan(action), CancellationToken.None);
+
+        Assert.Equal(allowed, result.Succeeded);
+        Assert.Equal(allowed, desktop.Effects.Any(SentInput));
+
+        if (!allowed)
+        {
+            Assert.Contains("address bar", result.FailureReason!, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task TheAddressBarDoesNotLiftTheRuleAfterOpeningTheRunBox()
+    {
+        var desktop = new FakeDesktop { Hazard = InputHazard.AddressBar };
+
+        var result = await Executor(desktop).RunAsync(
+            Plan("""
+                 { "type": "send_keys", "id": "a1", "keys": ["ALT","TAB"] },
+                 { "type": "send_keys", "id": "a2", "keys": ["CTRL","C"] }
+                 """),
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded, result.ToTranscript());
+
+        desktop.Hazard = InputHazard.None;
+        desktop.OnEffect = _ =>
+        {
+            desktop.Hazard = InputHazard.AddressBar;
+            return Task.CompletedTask;
+        };
+
+        var opened = await Executor(desktop).RunAsync(
+            Plan("""
+                 { "type": "send_keys", "id": "a1", "keys": ["WIN","R"] },
+                 { "type": "send_keys", "id": "a2", "keys": ["CTRL","C"] }
+                 """),
+            CancellationToken.None);
+
+        Assert.False(opened.Succeeded);
+    }
+
     private static bool SentInput(string effect) =>
         effect.StartsWith("type:", StringComparison.Ordinal)
         || effect.StartsWith("keys:", StringComparison.Ordinal);

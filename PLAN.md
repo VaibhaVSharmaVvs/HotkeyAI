@@ -211,7 +211,8 @@ Requirements, not polish. Code comments refer to these by number, so do not renu
    credential prompt, a password field, an elevated window, a terminal (`TerminalInput.cs`), or the
    Run box, Start and Windows search (`CommandBox.cs`). In the last two groups, only key presses
    that switch or arrange windows are sent. After a hotkey opens the Run box, Start or search, it
-   sends no other input for the rest of that run. Terminals are recognised by window class and
+   sends no other input for the rest of that run. In File Explorer's address bar, typing, pasting and
+   Enter are refused; renaming files and searching a folder are not affected. Terminals are recognised by window class and
    program name; one built into another app, such as an editor, is not. Typing
    also stops if the front window changes. The password check covers Win32 and WinForms only. It
    does **not** see password fields in browsers, Electron or WPF apps.
