@@ -328,14 +328,14 @@ public sealed class ExecutionTests
         var plan = Plan(
             """
             { "type": "show_input", "prompt": "name?", "into": "name" },
-            { "type": "launch_process", "app": "vscode", "argv": ["--folder", "${name}"] }
+            { "type": "launch_process", "app": "vscode", "argv": ["--new-window", "${name}"] }
             """,
             @"{ ""name"": ""name"", ""type"": ""text"" }");
 
         await Executor(desktop).RunAsync(plan, CancellationToken.None);
 
         Assert.Contains(
-            @"launch:C:\Code.exe:--folder|; rm -rf / && echo pwned",
+            @"launch:C:\Code.exe:--new-window|; rm -rf / && echo pwned",
             desktop.Effects,
             StringComparer.Ordinal);
     }

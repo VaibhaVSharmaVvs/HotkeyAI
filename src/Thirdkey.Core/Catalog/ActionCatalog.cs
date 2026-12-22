@@ -244,7 +244,7 @@ public static class ActionCatalog
                                     WithinMs = LaunchMs,
                                 },
                         },
-                        [new("/app", "app"), new("/expect", "app")]),
+                        [new("/app", "app"), new("/argv", "app"), new("/expect", "app")]),
                 ];
             },
         },

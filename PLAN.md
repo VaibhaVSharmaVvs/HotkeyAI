@@ -199,8 +199,10 @@ Requirements, not polish. Code comments refer to these by number, so do not renu
    A run is limited to 200 actions and 120 seconds.
 2. **Only known actions.** Unknown actions and fields are refused. There is no shell action. An
    app must be a known name or sit under an allowed folder, and `open_path` refuses anything
-   Windows executes, such as `.exe`, `.bat`, `.ps1`, `.lnk` and `.url`. Paths built from variables
-   are checked again at run time.
+   Windows executes, such as `.exe`, `.bat`, `.ps1`, `.lnk` and `.url`. Shells, terminals and
+   script hosts open as a plain window but accept no commands, and known apps accept only listed
+   options (`LaunchArguments.cs`). A program named by path that is not on those lists still accepts
+   any arguments. Paths and arguments built from variables are checked again at run time.
 3. **Sensitive-window guard.** Before and during typing, refuse a Windows permission prompt, a
    credential prompt, a password field or an elevated window. Typing also stops if the front
    window changes. The password check covers Win32 and WinForms only. It does **not** see password

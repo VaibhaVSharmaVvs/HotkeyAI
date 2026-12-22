@@ -458,7 +458,7 @@
           "$ref": "#/$defs/TemplateString"
         },
         "argv": {
-          "description": "Arguments as a list of separate strings, never one command line. Each element is passed as a single argument, so no quoting or escaping is needed and shell metacharacters have no special meaning.",
+          "description": "Arguments as a list of separate strings, never one command line. Each element is passed as a single argument, so no quoting or escaping is needed and shell metacharacters have no special meaning. Arguments cannot be used to run a command: shells and script hosts, including powershell, accept none; terminal accepts only -d and a full folder path; explorer accepts one full path to a folder or document; other known apps accept files, folders, addresses and a short list of options.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/TemplateString"

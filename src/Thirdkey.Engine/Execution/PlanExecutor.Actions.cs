@@ -1,4 +1,5 @@
 using Thirdkey.Core.Dsl;
+using Thirdkey.Core.Policy;
 using Thirdkey.Engine.Platform;
 
 namespace Thirdkey.Engine.Execution;
@@ -181,6 +182,16 @@ public sealed partial class PlanExecutor
         }
 
         var argv = action.Argv.Select(run.Variables.Interpolate).ToList();
+
+        // Safety control 2 again: an argument can come from a variable, and what matters is the
+        // program that will really start, not only the name the plan used for it.
+        if (!LaunchArguments.IsAllowed(executable, argv, interpolated: true, out var refused)
+            || (action.App is { } named
+                && !LaunchArguments.IsAllowed(named, argv, interpolated: true, out refused)))
+        {
+            return (StepOutcome.Failed, $"Refused to launch: {refused}");
+        }
+
         var working = action.WorkingDirectory is null
             ? (Resolved?)null
             : Both(run, action.WorkingDirectory);
