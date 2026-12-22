@@ -40,8 +40,8 @@ behind the behaviour are in [`docs/decisions.md`](../decisions.md).
 4. **Three bugs this plan used to list are fixed** and covered by automated tests: duplicate ids
    after moving an Advanced card (BLD-ADV-05), `[null]` in Edit as JSON (BLD-ADV-06) and fixed
    waits over 120 s (BLD-LIM-07). Check them by hand once.
-5. **Labels changed after some cases were written.** Step badges now read Checked, Partly checked
-   or Can't be checked, not Verified or Unverified. Where a case quotes the old words, expect the
+5. **Labels changed after some cases were written.** Step badges now read Will be checked when it
+   runs, Partly checked or Can't be checked, not Verified or Unverified. Where a case quotes the old words, expect the
    new ones.
 
 ---
@@ -50,17 +50,23 @@ behind the behaviour are in [`docs/decisions.md`](../decisions.md).
 
 | ID | Pri | Preconditions | Steps | Expected |
 |---|---|---|---|---|
-| BLD-LIST-01 | P1 | 3+ automations: approved and on, approved and off, pending | Open the dashboard from the tray | Title is **Automations**. Every existing row, keycap, toggle, status dot, expand/collapse and verdict tick looks and works as before. Search placeholder reads **Search by name or hotkey** |
+| BLD-LIST-01 | P1 | 3+ automations: approved and on, approved and off, pending | Open the dashboard from the tray | Title is **Automations**. Each row has its hotkey and one line saying what it does. The two approved rows have a switch. The pending row says **Waiting for review** and has a **Review** button instead of a switch. Search placeholder reads **Search by name or hotkey** |
 | BLD-LIST-02 | P1 | Empty automations folder | Open the dashboard | **No automations yet. Choose New automation to build your first one.** No reference to anything "below" |
 | BLD-LIST-03 | P1 | List focused | Press Ctrl+N. Then go back and click **New automation** | Both open the builder in New mode |
 | BLD-LIST-04 | P1 | An approved automation | Expand its row | **Edit** is the first button, then Test run, Repair, History and Delete. Its tooltip is *Change its name, hotkey or steps* |
 | BLD-LIST-05 | P2 | Any row | Hover the keycap, then the toggle in both states | Tooltips: **Change this hotkey**, **On — pressing the hotkey runs it**, **Off — the hotkey does nothing**. "Combination" appears nowhere |
-| BLD-LIST-06 | P1 | — | Click **Settings** in the toolbar | Settings dialog opens with *Maximum steps per automation* |
+| BLD-LIST-06 | P1 | — | More options › **Settings**. Switch **Start at login** on, sign out and in, then switch it off | Settings opens with *Start at login* and *Maximum steps per automation*. Thirdkey starts at login only while the switch is on |
 | BLD-LIST-07 | P2 | 20+ automations | Search by part of a name, then by a hotkey ("ctrl shift p") | Same matching and ranking as before the change |
 | BLD-LIST-08 | P0 | An approved automation that is on | Expand it, press **Delete**, then press its hotkey | The row goes at once and the hotkey does nothing. A bar reads **… deleted.** with **Undo**, which has focus |
 | BLD-LIST-09 | P0 | BLD-LIST-08, with the automation switched off or marked as not working first | Press **Undo** | It comes back exactly as it was: approval, switch and History. One that was waiting for review is still waiting |
 | BLD-LIST-10 | P1 | BLD-LIST-08 | Create a new automation with the same name, then press **Undo** | Undo refuses and the new one is untouched. The new one was on and did not take over the old one's state |
 | BLD-LIST-11 | P1 | Dashboard open | Delete a plan file in Explorer | The row goes within about a second, without Reload |
+| BLD-LIST-12 | P1 | No Thirdkey data folder (a new Windows account) | Start Thirdkey | The window opens, and a message says Thirdkey stays in the tray |
+| BLD-LIST-13 | P0 | Thirdkey running, its window closed | Start it again from the Start menu, then again with the window open but behind another one | The window opens, or comes to the front. There is still one tray icon, and hotkeys still work |
+| BLD-LIST-14 | P1 | Two automations named *Music* and *music* | Look at the list | Both rows say **Another automation has the same name** |
+| BLD-LIST-15 | P1 | An automation that ran, and one that failed | Quit Thirdkey and start it again | Both rows still say when they last ran and how it went. After changing the steps of one, its old result is gone |
+| BLD-LIST-16 | P1 | — | Press F1, or choose More options › **Help** | Help opens and names the panic key, Ctrl+Alt+Shift+Esc |
+| BLD-LIST-17 | P2 | — | Open Settings, Help, Review, History, Repair, Test run and Paste a plan in turn, and press Esc in each | Each one closes. Esc on the list itself does nothing |
 
 ## B. New automation, including Spotify
 
@@ -68,10 +74,10 @@ behind the behaviour are in [`docs/decisions.md`](../decisions.md).
 |---|---|---|---|---|
 | BLD-NEW-01 | P1 | — | Open New automation | Name is empty with placeholder *e.g. Music*. Hotkey is **None** with **Set hotkey**. There is **one** empty step card reading **Choose an action**. Footer caption: **Saving approves it and turns it on.** Focus is in Name |
 | BLD-NEW-02 | P0 | Spotify installed, not running. Ctrl+Shift+P is free | Name it *Music*. Set the hotkey to Ctrl+Shift+P. Step 1: **Open an app** → Spotify, leaving *Wait until it's ready* on. Add step 2: **Wait** → 1.5. Add step 3: **Play / Pause**. Watch the preview, then Save | The preview updates live and matches `dotnet run --project src/Thirdkey.Cli -- explain examples/spotify-play.json` line for line (ids `s1 s1b s2 s3`; "Hotkey Ctrl + Shift + P"). Badges read Verified, nothing to check, Unverified. Save returns to the list with **Music saved and turned on. Press Ctrl + Shift + P to run it.** The row is scrolled into view and tinted, shows as approved and on, and needs no Review |
-| BLD-NEW-03 | P0 | BLD-NEW-02 saved | Close Spotify. Press Ctrl+Shift+P | Spotify starts, its window appears, and about 1.5 s later playback starts. The last run reads "ran, 1 unverified" |
+| BLD-NEW-03 | P0 | BLD-NEW-02 saved | Close Spotify. Press Ctrl+Shift+P | Spotify starts, its window appears, and about 1.5 s later playback starts. The row says it ran and that some steps couldn't be checked |
 | BLD-NEW-04 | P1 | BLD-NEW-02 saved | Open the saved file in a text editor | The JSON equals `examples/spotify-play.json` apart from name, description and hotkey. Each step's first action has an `origin`, and `wait_for_window` has none |
 | BLD-NEW-05 | P1 | — | Build *Open an app* → Spotify with *Wait until it's ready* **off**, then *Play / Pause*. Save and run with Spotify closed | Saves. On a cold start, play may be lost because Spotify was not ready. This documents why the Wait step exists, not a defect |
-| BLD-NEW-06 | P1 | An automation named *Music* exists | Create a new automation named *music!* (it slugs to `music.json`) and Save | Refused with the error **under Name** (*…already exists. Choose a different name.*). Nothing is written. The draft is kept |
+| BLD-NEW-06 | P1 | An automation named *Music* exists | Create a new automation named *music!* (it slugs to `music.json`) and Save | Refused with the error **under Name** (*…already exists. Choose a different name.*). Nothing is written. The draft is kept. Naming it exactly *music* also shows a note under Name while typing |
 | BLD-NEW-07 | P2 | — | Name the automation `   ` (spaces only), or `✓✓✓` | Spaces only: **Give it a name.** under Name. `✓✓✓`: saves as `automation.json`. A second such save is refused as already existing |
 | BLD-NEW-08 | P2 | — | Name it with 300 characters and Save | A clear error (*Couldn't save: …*) in the banner, the draft kept, nothing approved. No crash |
 
@@ -89,6 +95,7 @@ appears **under that field** and that the step badge turns red.
 | BLD-FLD-01d | P1 | App | Make hotkeys for Slack, Discord and Spotify. Let each app update itself, then press the hotkeys | They still open. If one does not, note its path before and after |
 | BLD-FLD-01e | P0 | App | Copy a plan that opens a picked app to another PC, or another Windows account | It is refused, and the message says how to add the app |
 | BLD-FLD-01f | P1 | App | Uninstall a picked app, press its hotkey, then open the hotkey for editing | The run fails and names the app. The form opens and marks the app as missing |
+| BLD-FLD-01g | P1 | Action picker | Search for "type text", "volume", "spotify", then "oaa" and "xqz" | The first three find the actions you would expect first. Letters scattered through a name match nothing, except initials |
 | BLD-FLD-02 | P1 | App that needs a process (*Switch to an app*) | Pick File Explorer, PowerShell, Teams or Outlook | Not selectable, or refused under the field: *…cannot tell which window belongs to…* |
 | BLD-FLD-03 | P1 | Folder (*Open a folder*) | Browse to a folder inside your profile. Then type `D:\Data`. Then `C:\Users\<you>\..\Public`. Then a UNC path `\\server\share` | Browse starts inside the allowed root. The last three are each refused under the field with the allowed root named |
 | BLD-FLD-04 | P1 | File (*Open a file*) | Pick a `.txt` in your profile, then a `.exe` or `.ps1` | `.txt` saves. `.exe` is refused **under the File field**, not as a banner |
@@ -96,11 +103,11 @@ appears **under that field** and that the step badge turns red.
 | BLD-FLD-06 | P1 | Url (*Open a website*) | Try `example.com`, `javascript:alert(1)`, `https://exa mple.com`, `HTTPS://EXAMPLE.COM`, `https://bücher.de` | The first three are refused under the field (**Enter a full web address…**). The last two save and open in the chosen browser |
 | BLD-FLD-07 | P1 | Text (*Paste a snippet*) | Enter two lines, including leading spaces and an emoji. Save. Put the cursor in Notepad and run | Pasted exactly, with spaces, newlines and emoji intact. `${name}` in the text is refused under the field. Whitespace only is refused as required |
 | BLD-FLD-08 | P1 | Seconds (*Wait*) | Use − and + and the arrow keys. Type `0`, `-1`, `1,5`, `31`, `abc`, `.5` | `.5` becomes `0.5`. The others are refused under the field with the 0.01–30 range. The stepper never goes outside 0.01–30 |
-| BLD-FLD-09 | P1 | Choice (*Open a website* → Browser; *Show a notification* → Style) | Switch options with the mouse, then with ← → | The default is preselected (Edge / Information). The preview changes to match |
+| BLD-FLD-09 | P1 | Choice (*Open a website* → Browser; *Show a notification* → Style) | Switch options with the mouse, then with ← → | The default is preselected (Edge / Information). The preview changes to match. A browser that is not installed shows a warning under the choice |
 | BLD-FLD-10 | P1 | Bool (*Close an app* → Force; *Wait until it's ready*) | Toggle with the mouse and with Space | The preview changes (for example, `wait_for_window` disappears when *Wait until it's ready* is off) |
 | BLD-FLD-11 | P1 | Composite (*Pick a project and open it*) | Folder = your projects folder, app = VS Code. Save. Run | The picker overlay lists the subfolders, and the one you pick opens in VS Code. It is one card in the builder and three lines in the preview |
 | BLD-FLD-12 | P1 | *Ask me for text, then type it*, used twice in one automation | Add it twice with different questions. Save. Run in Notepad | Two prompts in order, each typing its own answer. No "declared more than once" error |
-| BLD-FLD-13 | P2 | "If this step fails" (under **More**) | Set *Keep going* on a step that will fail (for example, *Switch to an app* on an app that is not running). Run | The run continues past that step. With *Stop*, the run ends there and the failure names the step |
+| BLD-FLD-13 | P2 | "If this step fails" | Set *Keep going* on a step that will fail (for example, *Switch to an app* on an app that is not running). Run | The run continues past that step. With *Stop*, the run ends there and the failure names the step |
 
 ## D. Add, remove and reorder
 
@@ -146,7 +153,7 @@ appears **under that field** and that the step badge turns red.
 | BLD-HK-05 | P0 | Start capturing a hotkey (hotkeys suspended) | Switch to another window. Then click Back. Then press the panic key | Capture ends on focus loss and when leaving the view. The panic key works again as soon as capture ends |
 | BLD-HK-06 | P1 | Editing an approved automation | Without saving, press its hotkey from another app | The **saved** version runs. The helper text says so |
 | BLD-HK-07 | P0 | — | Set Ctrl+C, then V, X, Z, S and A, in the form and by clicking the keys in the list | Each shows an amber warning naming what is lost, and **Use Ctrl + Alt + …**, which sets a free combination. It can still be saved, and the form's approval box repeats the warning |
-| BLD-HK-08 | P1 | A pasted plan that uses Ctrl+C | Press **Review** | The same warning shows above the plan |
+| BLD-HK-08 | P1 | A pasted plan that uses Ctrl+C | Press **Review** | The same warning shows above the plan. Long lines wrap, and nothing is cut off |
 
 ## H. Advanced steps
 
@@ -165,7 +172,7 @@ appears **under that field** and that the step badge turns red.
 
 | ID | Pri | Preconditions | Steps | Expected |
 |---|---|---|---|---|
-| BLD-APR-01 | P0 | — | Save a new automation from the builder | It runs on its hotkey straight away, with no Review prompt. The log reads *Created … in the builder; approved on save.* |
+| BLD-APR-01 | P0 | — | Save a new automation from the builder | It runs on its hotkey straight away, with no Review prompt. The box that asks you to approve lists every step. The log reads *Created … in the builder; approved on save.* |
 | BLD-APR-02 | P0 | — | Use **Advanced: have a plan as JSON? › Paste a plan…** to save a plan | Saved **pending**. It does not run until approved in the list (trust on first use is unchanged) |
 | BLD-APR-03 | P0 | — | Copy a valid plan into the automations folder in Explorer (the folder watcher path). Then copy a builder-saved file under a new name | Both appear **pending** and do not run until approved, including the byte-identical copy |
 | BLD-APR-04 | P0 | A pending (never approved) automation | Expand it and press Edit | Refused: *Review and approve this automation first…*. The builder does not open (see implementation note 1) |
@@ -178,7 +185,7 @@ appears **under that field** and that the step badge turns red.
 | ID | Pri | Preconditions | Steps | Expected |
 |---|---|---|---|---|
 | BLD-EDIT-01 | P1 | BLD-NEW-02 saved | Edit it. Change the Wait to 2 s. Save | **Music saved. Version history has the previous version.** It runs with 2 s |
-| BLD-EDIT-02 | P1 | BLD-EDIT-01 | Open History | Two versions. The diff shows only `durationMs` and the origin's `seconds` value changing. Restoring the old version makes it pending again (the restore path, not the builder) |
+| BLD-EDIT-02 | P1 | BLD-EDIT-01 | Open History | Two versions, each saying in words what changed. Picking the old one says the wait goes back, and **Show the exact text** shows only `durationMs` and the origin's `seconds` value changing. Restoring the old version makes it pending again (the restore path, not the builder) |
 | BLD-EDIT-03 | P1 | Edit mode | Make a change, then press Back, Esc, Cancel or the window close button | The **Discard your changes?** dialog. Keep editing is the default (Enter or Esc). Discard is an outline button. With no change, it leaves without asking |
 | BLD-EDIT-04 | P1 | Edit mode, draft changed | Open the tray menu and choose Open | The window activates with the draft untouched |
 | BLD-EDIT-05 | P1 | An automation that is switched **off** | Edit and Save | The caption says it stays off. It is still off afterwards and approved |
@@ -201,7 +208,7 @@ appears **under that field** and that the step badge turns red.
 | BLD-RUN-14 | P1 | Another app holds Ctrl+Alt+Shift+Esc | The test window says to use Stop |
 | BLD-RUN-15 | P1 | During a test, choose Dashboard in the tray menu | The form is greyed out and the window cannot be closed until the test ends |
 | BLD-RUN-20 | P0 | New draft that opens an app picked just now from *More on this PC*. Test, Start. Then cancel without saving | The box before the test shows where the program is. It opens. After cancelling, a plan file naming that app is still refused |
-| BLD-RUN-02 | P1 | Saved automation, Test run from the list | The running step is highlighted, the run stops at a failing step, and the transcript is available |
+| BLD-RUN-02 | P1 | Saved automation, Test run from the list | Each step is listed with how it went. The run stops at a failing step, and **Copy details** copies the full transcript |
 | BLD-RUN-03 | P0 | During a test run of BLD-NEW-02, press the panic key (Ctrl+Alt+Shift+Esc) while the Wait step runs | The run stops within about 100 ms. No further step runs. The result reads stopped |
 | BLD-RUN-04 | P0 | Start a hotkey capture, then try to start a test run | The run is impossible while hotkeys are suspended |
 | BLD-RUN-05 | P0 | Save an automation with *Close an app* (Notepad) and run it | The per-run confirmation overlay still appears. Approval on save does not skip it |
@@ -209,6 +216,8 @@ appears **under that field** and that the step badge turns red.
 | BLD-RUN-17 | P1 | BLD-RUN-16, with the dashboard open, then closed | The open list says **Didn't finish** at once. **Fix it** opens the automation in the form with the reason at the top. With unsaved changes in another automation, it asks first |
 | BLD-RUN-18 | P1 | Cancel a picker or a question, decline to close an app, or press the panic key | No failure message: you chose to stop it |
 | BLD-RUN-19 | P2 | Press a second hotkey while one is still running | A message says the last hotkey is still running and how to stop it |
+| BLD-RUN-21 | P0 | Automations that paste a snippet, type text, and press a key | Click into Windows Terminal, PowerShell, Command Prompt and a WSL window in turn, and press each hotkey | Nothing appears in the terminal. A message says why. The same hotkeys still work in Notepad |
+| BLD-RUN-22 | P1 | One automation that failed, one that worked, one that has never run | Press **Repair** on each | The failed one says which step failed and why, and **Go to step** opens the form at that step. The one that worked lists the steps that couldn't be checked. The one that has never run offers a test run |
 
 ## L. Keyboard only
 

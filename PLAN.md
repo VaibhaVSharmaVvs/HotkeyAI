@@ -69,19 +69,19 @@ Do first, in this order:
 
 Then fix what confuses people:
 
-- [ ] Open the main window on first run, and whenever the app is started again.
-- [ ] Repair: say what failed in plain words and link to the step, instead of a prompt to paste.
-- [ ] History: describe a change in words, such as "Step 2 removed", instead of raw code.
-- [ ] Show one state, "Waiting for review", instead of "On" and "Needs review" together.
-- [ ] Review page: wrap long lines, so nothing is cut off above "I have read this".
-- [ ] Approval box on save: list every step. Today it shows the name, hotkey and step count.
-- [ ] Say "Will be checked when it runs" on steps that have never run, not a green "Checked".
-- [ ] Action search: add everyday words, match app names, drop scattered-letter matches.
-- [ ] List: add a one-line summary to each row, and warn about duplicate names.
-- [ ] Keep "last run" after the app restarts.
-- [ ] Website step: flag a browser that is not installed.
-- [ ] Add help inside the app, including the panic key, Ctrl+Alt+Shift+Esc.
-- [ ] Polish: replace developer words, make Esc close every window, fix "1 actions", rename
+- [x] Open the main window on first run, and whenever the app is started again.
+- [x] Repair: say what failed in plain words and link to the step, instead of a prompt to paste.
+- [x] History: describe a change in words, such as "Step 2 removed", instead of raw code.
+- [x] Show one state, "Waiting for review", instead of "On" and "Needs review" together.
+- [x] Review page: wrap long lines, so nothing is cut off above "I have read this".
+- [x] Approval box on save: list every step. Today it shows the name, hotkey and step count.
+- [x] Say "Will be checked when it runs" on steps that have never run, not a green "Checked".
+- [x] Action search: add everyday words, match app names, drop scattered-letter matches.
+- [x] List: add a one-line summary to each row, and warn about duplicate names.
+- [x] Keep "last run" after the app restarts.
+- [x] Website step: flag a browser that is not installed.
+- [x] Add help inside the app, including the panic key, Ctrl+Alt+Shift+Esc.
+- [x] Polish: replace developer words, make Esc close every dialog, fix "1 actions", rename
       "More" to what it holds, and put Start at login in Settings.
 
 Before merging:

@@ -158,6 +158,20 @@ hotkeys, and the tray icon on light and dark taskbars at 100% and 150% scaling.
 - **The failure message never takes focus**, because the person is probably typing in another app.
   Endings they chose, such as cancelling a picker or pressing the panic key, show no message.
 
+## Making the state of a hotkey clear
+
+- **Repair explains and links to the step.** It used to build a prompt to paste into an AI tool,
+  which needed this repository open.
+- **The review page shows the steps in words and the exact description.** The words are easier to
+  read. The exact description is what the person approves, so it stays on the page.
+- **History compares steps, not text.** If the text differs and the steps do not, it says so and
+  points at the exact text rather than showing nothing.
+- **The last run is kept in `runs.json`, without its transcript**, because a transcript can hold what
+  someone typed. It is dropped when the steps change, so an old result never describes a new version.
+- **Two automations may have the same name.** It is a warning, because each has its own file and
+  hotkey.
+- **Starting Thirdkey again opens its window.** A second copy never runs.
+
 ## Known limits
 
 - Store apps can be opened, but not with a file or folder. Most cannot be switched to or closed
