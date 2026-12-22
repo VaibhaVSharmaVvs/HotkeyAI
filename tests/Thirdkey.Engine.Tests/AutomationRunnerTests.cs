@@ -149,7 +149,10 @@ public sealed class AutomationRunnerTests
         await reached.Task.WaitAsync(Patience);
         Assert.True(runner.IsBusy);
 
-        var second = await runner.RunAsync("second.json", Plan(Notify("intruder")), "triggered");
+        // Bounded, so breaking the rule fails this test instead of hanging it.
+        var second = await runner
+            .RunAsync("second.json", Plan(Notify("intruder")), "triggered")
+            .WaitAsync(Patience);
 
         Assert.Null(second.Result);
         Assert.NotNull(second.Refusal);
