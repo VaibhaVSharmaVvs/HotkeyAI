@@ -1,11 +1,14 @@
-<img src="assets/hotkeyai.png" width="96" align="right" alt="Hotkey AI">
+<img src="assets/thirdkey.png" width="96" align="right" alt="Thirdkey">
 
-# Hotkey AI
+# Thirdkey
 
 Press a hotkey, and Windows does a small job for you. Build it in a form: pick a hotkey, add steps
 such as "Open Spotify" and "Play", then save. No scripting.
 
 Windows only, and still in development: there is no installer yet, so you build it from source.
+
+Thirdkey was called Hotkey AI. To upgrade, quit the old app from its tray menu, then install and
+start this one. Your hotkeys, approvals and start-at-login setting come with you.
 
 - **[PLAN.md](PLAN.md)**: what is being built next, and the safety controls
 - **[docs/decisions.md](docs/decisions.md)**: why it works the way it does
@@ -29,25 +32,25 @@ one by hand.
 Author, inspect and run automations:
 
 ```powershell
-dotnet run --project src/HotkeyAI.Cli -- explain  examples/project-launcher.json
-dotnet run --project src/HotkeyAI.Cli -- validate examples/project-launcher.json --json
-dotnet run --project src/HotkeyAI.Cli -- apps                    # what resolves here
-dotnet run --project src/HotkeyAI.Cli -- run examples/project-launcher.json --dry-run
-dotnet run --project src/HotkeyAI.Cli -- run examples/project-launcher.json --ui
+dotnet run --project src/Thirdkey.Cli -- explain  examples/project-launcher.json
+dotnet run --project src/Thirdkey.Cli -- validate examples/project-launcher.json --json
+dotnet run --project src/Thirdkey.Cli -- apps                    # what resolves here
+dotnet run --project src/Thirdkey.Cli -- run examples/project-launcher.json --dry-run
+dotnet run --project src/Thirdkey.Cli -- run examples/project-launcher.json --ui
 ```
 
 Then install the agent, which is what makes hotkeys live. It is a windowed process, so anything
 console-shaped is a CLI verb:
 
 ```powershell
-dotnet publish src/HotkeyAI.Agent -c Release -o "$env:LOCALAPPDATA\HotkeyAI\app"
-dotnet publish src/HotkeyAI.Cli   -c Release -o "$env:LOCALAPPDATA\HotkeyAI\app"
+dotnet publish src/Thirdkey.Agent -c Release -o "$env:LOCALAPPDATA\Thirdkey\app"
+dotnet publish src/Thirdkey.Cli   -c Release -o "$env:LOCALAPPDATA\Thirdkey\app"
 
-$app = "$env:LOCALAPPDATA\HotkeyAI\app"
-& "$app\hotkeyai.exe" list              # state of every automation
-& "$app\hotkeyai.exe" approve            # read each plan, then approve
-& "$app\hotkeyai.exe" autostart on       # start at login
-& "$app\hotkeyai-agent.exe"              # register hotkeys and listen
+$app = "$env:LOCALAPPDATA\Thirdkey\app"
+& "$app\thirdkey.exe" list              # state of every automation
+& "$app\thirdkey.exe" approve            # read each plan, then approve
+& "$app\thirdkey.exe" autostart on       # start at login
+& "$app\thirdkey-agent.exe"              # register hotkeys and listen
 ```
 
 The agent appears in the notification area. Windows 11 hides new tray icons behind the chevron —
@@ -85,7 +88,7 @@ Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download) (`winget insta
 Microsoft.DotNet.SDK.10`) and, for the schema checks, Python with `jsonschema`.
 
 ```powershell
-python tools/schema-checks/check_schema.py schema/hotkeyai-dsl-v1.schema.json
+python tools/schema-checks/check_schema.py schema/thirdkey-dsl-v1.schema.json
 python tools/schema-checks/validate_examples.py .
 ```
 
@@ -114,7 +117,7 @@ Full examples in [`examples/`](examples/).
 
 ## Use one hotkey manager
 
-Hotkey AI expects to be the only global hotkey manager running. Windows hands a combination to
+Thirdkey expects to be the only global hotkey manager running. Windows hands a combination to
 whichever application asks for it first and tells the loser nothing useful, so a second manager —
 AutoHotkey, a vendor utility, a gaming overlay — produces shortcuts that silently stop working,
 on either side, with no way to tell which app is holding what.

@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Thirdkey.Agent/Thirdkey.Agent.csproj" />
+    <Project Path="src/Thirdkey.Cli/Thirdkey.Cli.csproj" />
+    <Project Path="src/Thirdkey.Core/Thirdkey.Core.csproj" />
+    <Project Path="src/Thirdkey.Engine/Thirdkey.Engine.csproj" />
+    <Project Path="src/Thirdkey.Windows/Thirdkey.Windows.csproj" />
+    <Project Path="src/Thirdkey.Ui/Thirdkey.Ui.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Thirdkey.Core.Tests/Thirdkey.Core.Tests.csproj" />
+    <Project Path="tests/Thirdkey.Engine.Tests/Thirdkey.Engine.Tests.csproj" />
+    <Project Path="tests/Thirdkey.Windows.Tests/Thirdkey.Windows.Tests.csproj" />
+  </Folder>
+</Solution>

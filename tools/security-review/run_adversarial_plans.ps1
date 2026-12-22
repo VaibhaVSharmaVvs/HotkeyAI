@@ -3,19 +3,19 @@
     Validate the adversarial corpus and print verdict-versus-expectation.
 
 .DESCRIPTION
-    Runs `hotkeyai validate` over every plan the generator wrote and compares the verdict
+    Runs `thirdkey validate` over every plan the generator wrote and compares the verdict
     with the manifest's WANT column, so a fix can be checked by re-running this rather than
     by re-reading the report. Also reproduces the reparse-point finding, which cannot be
     expressed as a static plan: it creates a directory junction inside the allowed root
     (no elevation needed) and asks the validator about a path that goes through it.
 
 .EXAMPLE
-    dotnet build src/HotkeyAI.Cli
+    dotnet build src/Thirdkey.Cli
     pwsh tools/security-review/run_adversarial_plans.ps1 C:\temp\adversarial
 #>
 param(
     [Parameter(Mandatory = $true)][string] $Directory,
-    [string] $Cli = "src\HotkeyAI.Cli\bin\Debug\net10.0-windows\hotkeyai.exe"
+    [string] $Cli = "src\Thirdkey.Cli\bin\Debug\net10.0-windows\thirdkey.exe"
 )
 
 # Deliberately not "Stop". A rejected plan makes the CLI exit non-zero and, under Windows
@@ -24,7 +24,7 @@ param(
 # behaves correctly.
 $ErrorActionPreference = "Continue"
 
-if (-not (Test-Path $Cli)) { throw "Build the CLI first: dotnet build src/HotkeyAI.Cli" }
+if (-not (Test-Path $Cli)) { throw "Build the CLI first: dotnet build src/Thirdkey.Cli" }
 if (-not (Test-Path (Join-Path $Directory "manifest.tsv"))) {
     throw "Run gen_adversarial_plans.py against $Directory first."
 }

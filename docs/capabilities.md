@@ -1,11 +1,11 @@
 <!-- GENERATED FILE — do not edit.
-     Source: schema/hotkeyai-dsl-v1.schema.json
+     Source: schema/thirdkey-dsl-v1.schema.json
      Regenerate: python tools/schema-checks/gen_capabilities.py . -->
 
 # Capabilities
 
-Every action Hotkey AI can perform. This is generated from
-[`schema/hotkeyai-dsl-v1.schema.json`](../schema/hotkeyai-dsl-v1.schema.json), which is the
+Every action Thirdkey can perform. This is generated from
+[`schema/thirdkey-dsl-v1.schema.json`](../schema/thirdkey-dsl-v1.schema.json), which is the
 authoritative contract — when something here is ambiguous, read the schema.
 
 ## Choosing an action

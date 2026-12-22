@@ -1,12 +1,12 @@
 # Schema checks
 
-Two Python checks over `schema/hotkeyai-dsl-v1.schema.json`. They exist because the schema is
+Two Python checks over `schema/thirdkey-dsl-v1.schema.json`. They exist because the schema is
 the source of truth and needs guarding *before* there is any C# to guard it with — and because
 some of what they assert is cheaper to express here than in a unit test.
 
 ```powershell
 pip install jsonschema
-python tools/schema-checks/check_schema.py schema/hotkeyai-dsl-v1.schema.json
+python tools/schema-checks/check_schema.py schema/thirdkey-dsl-v1.schema.json
 python tools/schema-checks/validate_examples.py .
 ```
 
@@ -34,7 +34,7 @@ generation constraint, and only the rejections prove it constrains anything.
 
 ## Relationship to the C# tests
 
-These do not go away when `HotkeyAI.Core.Tests` exists — they cover the schema *as a
+These do not go away when `Thirdkey.Core.Tests` exists — they cover the schema *as a
 document*, which is a different question from whether the C# records agree with it. Planned
 split:
 

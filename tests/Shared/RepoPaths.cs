@@ -1,4 +1,4 @@
-namespace HotkeyAI.Tests;
+namespace Thirdkey.Tests;
 
 /// <summary>
 /// Locates repo files the tests read — the schema, the examples, the regression corpus — by
@@ -13,7 +13,7 @@ internal static class RepoPaths
 {
     public static string Root { get; } = FindRoot();
 
-    public static string Schema => Path.Combine(Root, "schema", "hotkeyai-dsl-v1.schema.json");
+    public static string Schema => Path.Combine(Root, "schema", "thirdkey-dsl-v1.schema.json");
 
     public static string Examples => Path.Combine(Root, "examples");
 
@@ -34,7 +34,7 @@ internal static class RepoPaths
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            if (dir.EnumerateFiles("HotkeyAI.slnx").Any() || dir.EnumerateFiles("*.sln").Any())
+            if (dir.EnumerateFiles("Thirdkey.slnx").Any() || dir.EnumerateFiles("*.sln").Any())
             {
                 return dir.FullName;
             }

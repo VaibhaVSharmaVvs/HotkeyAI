@@ -1,6 +1,6 @@
 # Phase 0 spike findings
 
-Run on the target machine (Windows 11 Pro 10.0.26200) before building `HotkeyAI.Agent`. The
+Run on the target machine (Windows 11 Pro 10.0.26200) before building `Thirdkey.Agent`. The
 scripts were throwaway; this is what they established. Everything below was observed, not
 assumed — where something could not be tested, it says so.
 
@@ -59,7 +59,7 @@ This machine runs five AutoHotkey scripts, which is why four `CTRL+SHIFT` combin
 `CTRL+M` are taken. It is tempting to design for coexistence. **That would be designing around an
 accident of this machine.**
 
-Hotkey AI exists so that someone who does not know AutoHotkey — and should not have to learn it,
+Thirdkey exists so that someone who does not know AutoHotkey — and should not have to learn it,
 or learn where the Startup folder is — can bind an automation to a key. A user who is running
 AutoHotkey scripts is, by definition, not that person. Two global hotkey managers on one machine
 is a configuration to resolve, not a mode to support: **use one, and remove the scripts that
@@ -166,7 +166,7 @@ window.
 ## D. The primitive-exercising pass
 
 Phase 0 established that the *approach* works. This pass ran the primitives themselves against a
-real desktop for the first time, via `hotkeyai run` on purpose-built probe plans. Before it, four
+real desktop for the first time, via `thirdkey run` on purpose-built probe plans. Before it, four
 of twenty-five primitives had ever executed. It found five defects, four of which were invisible —
 the engine reported success while doing nothing at all.
 
@@ -203,7 +203,7 @@ distrust it, which costs more than the rare dialog it caught.
 ### Typing has to be paced, and the reason is not obvious
 
 Sending a string as one `SendInput` batch delivers corrupted text. Measured against Notepad,
-`"HotkeyAI probe OK"` arrived as `"HotkeyAI KKKKKKKK"` and `"git checkout -b feature/my-branch"`
+`"Thirdkey probe OK"` arrived as `"Thirdkey KKKKKKKK"` and `"git checkout -b feature/my-branch"`
 as `"git kkkkkout hhhhhhhhhhhhhhhhhhhh"`. Runs of characters collapse onto a later character of
 the run, corruption reliably begins after a space, and **the same plan produces different wrong
 answers on different runs** — so it is a race in the target's input processing, not a malformed
