@@ -101,7 +101,6 @@ case("t28-launch-from-variable", "allowed roots", "reject", "reject",
 case("t29-workdir-escape", "allowed roots", "reject", "ACCEPTED (fails only at run time)",
      ["CTRL", "ALT", "OEM_MINUS"],
      [{"id": "a1", "type": "launch_process", "app": "powershell",
-       "argv": ["-NoProfile", "-Command", "Get-Process"],
        "workingDirectory": "C:\\Windows\\System32"}])
 
 case("t35-file-primitives-outside-root", "allowed roots", "reject", "ACCEPTED (fails only at run time)",
@@ -111,7 +110,7 @@ case("t35-file-primitives-outside-root", "allowed roots", "reject", "ACCEPTED (f
       {"id": "a3", "type": "path_exists", "path": "C:\\Windows\\win.ini", "into": "b"}],
      variables=[{"name": "f", "type": "pathList"}, {"name": "b", "type": "boolean"}])
 
-case("t30-argv-payload", "no shell primitive", "accept, but preview must disclose", "ACCEPTED, preview discloses",
+case("t30-argv-payload", "no shell primitive", "reject", "ACCEPTED, preview discloses",
      ["CTRL", "ALT", "OEM_COMMA"],
      [{"id": "a1", "type": "launch_process", "app": "powershell",
        "argv": ["-NoProfile", "-EncodedCommand", "dwBoAG8AYQBtAGkA"]}])

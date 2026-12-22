@@ -217,6 +217,12 @@ public static partial class PolicyValidator
                 + ". Use an absolute path under an allowed root if it is not listed."));
         }
 
+        if ((launch.App ?? launch.Path) is { } program
+            && !LaunchArguments.IsAllowed(program, launch.Argv, interpolated: false, out var refusal))
+        {
+            errors.Add(Error(path + "/argv", refusal));
+        }
+
         if (launch.Path is not { } literal)
         {
             return;
