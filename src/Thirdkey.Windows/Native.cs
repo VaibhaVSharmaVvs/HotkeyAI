@@ -45,6 +45,13 @@ internal static partial class Native
     [LibraryImport("user32.dll", EntryPoint = "GetClassNameW", StringMarshalling = StringMarshalling.Utf16)]
     internal static partial int GetClassName(nint window, [Out] char[] text, int max);
 
+    /// <summary>A dialog's control by id, or 0.</summary>
+    [LibraryImport("user32.dll")]
+    internal static partial nint GetDlgItem(nint dialog, int id);
+
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial nint FindWindowEx(nint parent, nint after, string? className, string? title);
+
     [LibraryImport("user32.dll")]
     internal static partial uint GetWindowThreadProcessId(nint window, out uint processId);
 

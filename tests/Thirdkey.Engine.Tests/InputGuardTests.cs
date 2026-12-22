@@ -293,6 +293,64 @@ public sealed class InputGuardTests
         Assert.True(result.Succeeded, result.ToTranscript());
     }
 
+    [Theory]
+    [InlineData("""{ "type": "type_text", "id": "a1", "text": "hello" }""")]
+    [InlineData("""{ "type": "send_keys", "id": "a1", "keys": ["ENTER"] }""")]
+    [InlineData("""{ "type": "send_keys", "id": "a1", "keys": ["CTRL","V"] }""")]
+    public async Task NothingIsTypedPastedOrPressedInTheRunBoxOrSearch(string action)
+    {
+        var desktop = new FakeDesktop { Hazard = InputHazard.CommandBox };
+
+        var result = await Executor(desktop).RunAsync(Plan(action), CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("Run box", result.FailureReason!, StringComparison.Ordinal);
+        Assert.DoesNotContain(desktop.Effects, SentInput);
+    }
+
+    [Theory]
+    [InlineData("""["WIN","R"]""", """{ "type": "type_text", "id": "a2", "text": "hello" }""")]
+    [InlineData("""["WIN","S"]""", """{ "type": "send_keys", "id": "a2", "keys": ["CTRL","V"] }""")]
+    [InlineData("""["CTRL","ESC"]""", """{ "type": "send_keys", "id": "a2", "keys": ["ENTER"] }""")]
+    public async Task AHotkeyThatOpensOneCannotTypeEvenBeforeItAppears(string opener, string then)
+    {
+        // The desktop never reports the box, as when it is slow to open or is one we don't know.
+        var desktop = new FakeDesktop();
+
+        var result = await Executor(desktop).RunAsync(
+            Plan($$"""{ "type": "send_keys", "id": "a1", "keys": {{opener}} }, {{then}}"""),
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("This hotkey opened", result.FailureReason!, StringComparison.Ordinal);
+        Assert.Single(desktop.Effects, SentInput);
+    }
+
+    [Fact]
+    public async Task OpeningTheRunBoxOnItsOwnWorks()
+    {
+        var desktop = new FakeDesktop();
+
+        var result = await Executor(desktop).RunAsync(
+            Plan("""{ "type": "send_keys", "id": "a1", "keys": ["WIN","R"] }"""), CancellationToken.None);
+
+        Assert.True(result.Succeeded, result.ToTranscript());
+    }
+
+    [Fact]
+    public async Task OneRunOpeningTheRunBoxDoesNotStopTheNext()
+    {
+        var desktop = new FakeDesktop();
+        var executor = Executor(desktop);
+
+        await executor.RunAsync(
+            Plan("""{ "type": "send_keys", "id": "a1", "keys": ["WIN","R"] }"""), CancellationToken.None);
+        var next = await executor.RunAsync(
+            Plan("""{ "type": "type_text", "id": "a1", "text": "hello" }"""), CancellationToken.None);
+
+        Assert.True(next.Succeeded, next.ToTranscript());
+    }
+
     private static bool SentInput(string effect) =>
         effect.StartsWith("type:", StringComparison.Ordinal)
         || effect.StartsWith("keys:", StringComparison.Ordinal);

@@ -50,7 +50,7 @@ public sealed partial class PlanExecutor
                 token).ConfigureAwait(false),
 
         // ------------------------------- input -------------------------------
-        SendKeysAction a => await SendKeysAsync(a, token).ConfigureAwait(false),
+        SendKeysAction a => await SendKeysAsync(a, run, token).ConfigureAwait(false),
 
         TypeTextAction a => await TypeTextAsync(a, run, token).ConfigureAwait(false),
 
@@ -342,7 +342,7 @@ public sealed partial class PlanExecutor
     private const int TypingRecheckChars = 32;
 
     private async Task<(StepOutcome, string)> SendKeysAsync(
-        SendKeysAction action, CancellationToken token)
+        SendKeysAction action, RunState run, CancellationToken token)
     {
         var repeat = Math.Max(1, action.Repeat ?? 1);
 
@@ -356,12 +356,15 @@ public sealed partial class PlanExecutor
             // Ctrl+W on the last tab. Refusing when it moves would break plans that are working
             // exactly as written, and the hazard checks still catch what actually matters, which is
             // a consent prompt, an elevated window or a password field arriving mid-sequence.
-            if (await BlockedAsync(0, token, action.Keys).ConfigureAwait(false) is { } blocked)
+            if (await BlockedAsync(run, 0, token, action.Keys).ConfigureAwait(false) is { } blocked)
             {
                 return i == 0
                     ? blocked
                     : (blocked.Outcome, $"{blocked.Detail} Stopped after {i} of {repeat} repeats.");
             }
+
+            // Set first: the box can already be opening when this returns.
+            run.OpenedCommandBox |= CommandBox.IsOpenedBy(action.Keys);
 
             await desktop.Input.SendChordAsync(action.Keys, token).ConfigureAwait(false);
         }
@@ -374,7 +377,7 @@ public sealed partial class PlanExecutor
     {
         var text = run.Variables.Interpolate(action.Text);
 
-        if (await BlockedAsync(token).ConfigureAwait(false) is { } before)
+        if (await BlockedAsync(run, 0, token).ConfigureAwait(false) is { } before)
         {
             return before;
         }
@@ -390,7 +393,7 @@ public sealed partial class PlanExecutor
         for (var sent = 0; sent < text.Length; sent += TypingRecheckChars)
         {
             if (sent > 0
-                && await BlockedAsync(aimedAt, token).ConfigureAwait(false) is { } blocked)
+                && await BlockedAsync(run, aimedAt, token).ConfigureAwait(false) is { } blocked)
             {
                 // The count matters here in a way it does not elsewhere: those characters have
                 // already gone somewhere, and the user needs to know how many and go look.
@@ -419,12 +422,7 @@ public sealed partial class PlanExecutor
     /// simply go nowhere. Reporting it as a failure is the only way the user learns why an
     /// automation "worked" but nothing happened.
     /// </remarks>
-    private Task<(StepOutcome Outcome, string Detail)?> BlockedAsync(CancellationToken token) =>
-        BlockedAsync(0, token);
-
-    /// <summary>
-    /// The guard, optionally also requiring the foreground window not to have changed.
-    /// </summary>
+    /// <param name="run">The run this input belongs to.</param>
     /// <param name="expectedWindow">
     /// The window this input was aimed at, or 0 to ask only about hazards. Non-zero on every check
     /// after the first within one action, which is how a window that took focus partway through is
@@ -433,12 +431,21 @@ public sealed partial class PlanExecutor
     /// <param name="token">Cancellation, from the per-action deadline or the panic key.</param>
     /// <param name="chord">The key press about to be sent, or null when it is text.</param>
     private async Task<(StepOutcome Outcome, string Detail)?> BlockedAsync(
-        long expectedWindow, CancellationToken token, IReadOnlyList<KeyName>? chord = null)
+        RunState run, long expectedWindow, CancellationToken token, IReadOnlyList<KeyName>? chord = null)
     {
         var hazard = await desktop.Input.CheckHazardAsync(token).ConfigureAwait(false);
 
-        // Switching away from a terminal types nothing into it.
-        if (hazard == InputHazard.Terminal && chord is not null && TerminalInput.IsWindowChord(chord))
+        // Kept for the rest of the run, whatever comes to the front. The box may not have appeared yet,
+        // and nothing says when it has.
+        if (hazard == InputHazard.None && run.OpenedCommandBox)
+        {
+            hazard = InputHazard.CommandBox;
+        }
+
+        // Switching away from a terminal or one of these boxes types nothing into it.
+        if (hazard is InputHazard.Terminal or InputHazard.CommandBox
+            && chord is not null
+            && TerminalInput.IsWindowChord(chord))
         {
             hazard = InputHazard.None;
         }
@@ -469,6 +476,14 @@ public sealed partial class PlanExecutor
             InputHazard.Terminal => (StepOutcome.Failed,
                 "A terminal window is in front. Hotkeys can't type, paste or press keys there, because "
                 + "the text would run as a command."),
+
+            InputHazard.CommandBox when run.OpenedCommandBox => (StepOutcome.Failed,
+                "This hotkey opened the Run box, Start or Windows search. It can't type, paste or press "
+                + "keys after that, because the text could run as a command."),
+
+            InputHazard.CommandBox => (StepOutcome.Failed,
+                "The Run box, Start or Windows search is in front. Hotkeys can't type, paste or press keys "
+                + "there, because the text could run as a command."),
 
             InputHazard.ElevatedWindow => (StepOutcome.Failed,
                 "The focused window runs elevated, so synthetic input cannot reach it. Windows "

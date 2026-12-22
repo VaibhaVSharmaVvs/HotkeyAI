@@ -77,9 +77,16 @@ public sealed class WindowsInput : IInput
             return ValueTask.FromResult(InputHazard.ElevatedWindow);
         }
 
-        if (TerminalInput.IsTerminal(className, WindowsWindows.ProcessName(processId)))
+        var processName = WindowsWindows.ProcessName(processId);
+
+        if (TerminalInput.IsTerminal(className, processName))
         {
             return ValueTask.FromResult(InputHazard.Terminal);
+        }
+
+        if (CommandBox.IsLauncher(processName) || IsRunDialog(window, className, processName))
+        {
+            return ValueTask.FromResult(InputHazard.CommandBox);
         }
 
         if (FocusIsMasked(thread))
@@ -89,6 +96,22 @@ public sealed class WindowsInput : IInput
 
         return ValueTask.FromResult(InputHazard.None);
     }
+
+    /// <summary>The control id of the box you type into, in the Run dialog that shell32 draws.</summary>
+    private const int RunDialogEntry = 12298;
+
+    /// <summary>Whether a window is the classic Run dialog.</summary>
+    /// <remarks>
+    /// Its class is shared by every standard dialog and its title is translated, so it is known by its
+    /// entry box. Any program may own it: Task Manager shows the same dialog. The second test is for
+    /// File Explorer only, in case that id ever changes. The newer Run app in Windows 11 is a
+    /// different window and is not recognised here.
+    /// </remarks>
+    internal static bool IsRunDialog(nint window, string className, string? processName) =>
+        className == "#32770"
+        && (Native.GetDlgItem(window, RunDialogEntry) != 0
+            || (string.Equals(processName, "explorer", StringComparison.OrdinalIgnoreCase)
+                && Native.FindWindowEx(window, 0, "ComboBox", null) != 0));
 
     /// <summary>Edit-control classes whose password style is worth reading.</summary>
     /// <remarks>

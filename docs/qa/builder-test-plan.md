@@ -217,6 +217,8 @@ appears **under that field** and that the step badge turns red.
 | BLD-RUN-18 | P1 | Cancel a picker or a question, decline to close an app, or press the panic key | No failure message: you chose to stop it |
 | BLD-RUN-19 | P2 | Press a second hotkey while one is still running | A message says the last hotkey is still running and how to stop it |
 | BLD-RUN-21 | P0 | Automations that paste a snippet, type text, and press a key | Click into Windows Terminal, PowerShell, Command Prompt and a WSL window in turn, and press each hotkey | Nothing appears in the terminal. A message says why. The same hotkeys still work in Notepad |
+| BLD-RUN-23 | P0 | The automations from BLD-RUN-21 | Press Win+R and then each hotkey. Repeat with Start open, with search open (Win+S), and with *Run new task* in Task Manager. Repeat Win+R with the modern Run dialog on (Settings › System › Advanced) | Nothing appears in the box. A message says why. Record what happens with the modern Run dialog, and its program name in Task Manager |
+| BLD-RUN-24 | P0 | A pasted plan that presses Win+R, then types text, then presses Enter | Approve it and press its hotkey, with the classic Run box and with the modern one | The box opens and stays empty. A message says the hotkey can't type after opening it |
 | BLD-RUN-22 | P1 | One automation that failed, one that worked, one that has never run | Press **Repair** on each | The failed one says which step failed and why, and **Go to step** opens the form at that step. The one that worked lists the steps that couldn't be checked. The one that has never run offers a test run |
 
 ## L. Keyboard only

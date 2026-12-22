@@ -569,6 +569,9 @@ public sealed partial class PlanExecutor(
 
         public string? FailedActionId { get; private set; }
 
+        /// <summary>Whether this run has pressed keys that open the Run box, Start or search.</summary>
+        public bool OpenedCommandBox { get; set; }
+
         public IRunObserver? Observer { get; init; }
 
         public TimeSpan Elapsed => Clock.GetElapsedTime(started);

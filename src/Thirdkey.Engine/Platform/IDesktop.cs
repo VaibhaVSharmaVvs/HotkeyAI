@@ -67,6 +67,9 @@ public enum InputHazard
     /// <summary>Foreground is a terminal, where typed or pasted text is a command.</summary>
     Terminal,
 
+    /// <summary>Foreground is the Run box, Start or Windows search, which run what is typed.</summary>
+    CommandBox,
+
     /// <summary>
     /// The window that was going to receive this input is no longer the one in front.
     /// </summary>
