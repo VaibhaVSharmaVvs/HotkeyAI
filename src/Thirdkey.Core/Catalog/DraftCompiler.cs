@@ -116,7 +116,7 @@ public static class DraftCompiler
     /// The step in plain words for the builder's preview; the renderer's exact wording for an
     /// Advanced step, or for any entry <see cref="CatalogSummaries"/> does not describe.
     /// </summary>
-    private static string SummaryOf(
+    internal static string SummaryOf(
         DraftStep step, IReadOnlyList<HotkeyAction> actions, PolicyOptions policy)
     {
         if (step is CatalogStep catalog && ActionCatalog.Find(catalog.CatalogId) is { } entry)
@@ -132,7 +132,9 @@ public static class DraftCompiler
             }
         }
 
-        return string.Join("; ", actions.Select(a => PlanRenderer.DescribeAction(a, policy.PickedApps)));
+        // "(shown below)" is true only in the full description, where the text follows.
+        return string.Join("; ", actions.Select(a => PlanRenderer.DescribeAction(a, policy.PickedApps)))
+            .Replace(" (shown below)", "", StringComparison.Ordinal);
     }
 
     /// <summary>Compile a draft and validate the result.</summary>

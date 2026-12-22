@@ -49,6 +49,7 @@ public static class ActionCatalog
             Group = CatalogGroup.Apps,
             Title = "Open an app",
             Description = "Start an app, or bring up the one that is already running.",
+            Keywords = ["launch", "start", "run", "program", "application", "software"],
             Fields = [App("app", "App"), WaitUntilReady],
             Build = c => Launch(c, argv: [], argvField: null),
         },
@@ -59,6 +60,7 @@ public static class ActionCatalog
             Group = CatalogGroup.Apps,
             Title = "Open a file or folder in an app",
             Description = "Start an app with a file or folder, such as a project in your editor.",
+            Keywords = ["launch", "start", "project", "document", "editor", "workspace", "directory"],
             Fields = [App("app", "App") with { TakesPath = true }, new("path", "File or folder", FieldKind.Path), WaitUntilReady],
             Build = c => Launch(c, argv: [c.Value("path")], argvField: "path"),
         },
@@ -69,6 +71,7 @@ public static class ActionCatalog
             Group = CatalogGroup.Apps,
             Title = "Switch to an app",
             Description = "Bring the app's window to the front.",
+            Keywords = ["focus", "show", "activate", "window", "bring", "front", "alt", "tab"],
             Fields = [App("app", "App", needsProcess: true)],
             Build = c =>
             {
@@ -95,6 +98,7 @@ public static class ActionCatalog
             Group = CatalogGroup.Apps,
             Title = "Close an app",
             Description = "Close every window of the app. Asks you to confirm each time it runs.",
+            Keywords = ["quit", "exit", "end", "stop", "kill", "shut"],
             Fields =
             [
                 App("app", "App", needsProcess: true),
@@ -129,6 +133,7 @@ public static class ActionCatalog
             Group = CatalogGroup.Windows,
             Title = "Maximize an app's window",
             Description = "Make the app's window fill the screen.",
+            Keywords = ["full", "screen", "fullscreen", "bigger", "enlarge", "fill"],
             Fields = [App("app", "App", needsProcess: true)],
             // Unverified: window state is not one of the five checkable postconditions, and
             // window_exists would only prove the window was there beforehand.
@@ -152,6 +157,7 @@ public static class ActionCatalog
             Group = CatalogGroup.Windows,
             Title = "Minimize an app's window",
             Description = "Send the app's window to the taskbar.",
+            Keywords = ["hide", "smaller", "shrink", "taskbar"],
             Fields = [App("app", "App", needsProcess: true)],
             Build = c =>
             [
@@ -173,6 +179,7 @@ public static class ActionCatalog
             Group = CatalogGroup.Files,
             Title = "Open a folder",
             Description = "Open a folder in File Explorer.",
+            Keywords = ["directory", "explorer", "files", "downloads", "documents", "show"],
             Fields = [new("folder", "Folder", FieldKind.Folder)],
             // Unverified: path_exists would only restate that the folder was there to open.
             Build = c => [OpenPath(c, "folder")],
@@ -184,6 +191,7 @@ public static class ActionCatalog
             Group = CatalogGroup.Files,
             Title = "Open a file",
             Description = "Open a file in the app Windows uses for it. Programs and scripts are refused.",
+            Keywords = ["document", "pdf", "picture", "photo", "spreadsheet", "launch"],
             Fields = [new("file", "File", FieldKind.File)],
             Build = c => [OpenPath(c, "file")],
         },
@@ -194,6 +202,7 @@ public static class ActionCatalog
             Group = CatalogGroup.Files,
             Title = "Pick a project and open it",
             Description = "List the folders in a folder, let you pick one, and open it in an app.",
+            Keywords = ["choose", "select", "list", "code", "repository", "folder"],
             Fields =
             [
                 new("folder", "Folder that holds your projects", FieldKind.Folder),
@@ -257,12 +266,14 @@ public static class ActionCatalog
             Group = CatalogGroup.Web,
             Title = "Open a website",
             Description = "Open a web address in the browser you choose.",
+            Keywords = ["browser", "internet", "url", "link", "web", "page", "site", "online", "search"],
             Fields =
             [
                 new("url", "Web address", FieldKind.Url),
                 new("browser", "Browser", FieldKind.Choice)
                 {
                     Default = "edge",
+                    OptionsAreApps = true,
                     Options =
                     [
                         new("edge", "Microsoft Edge"),
@@ -300,12 +311,24 @@ public static class ActionCatalog
                 ];
             },
         },
-        Media("media_play_pause", "Play / Pause", "Play or pause whatever is playing.", AppCommand.MediaPlayPause),
-        Media("media_next", "Next track", "Skip to the next track.", AppCommand.MediaNextTrack),
-        Media("media_previous", "Previous track", "Go back to the previous track.", AppCommand.MediaPreviousTrack),
-        Media("volume_up", "Volume up", "Turn the volume up a step.", AppCommand.VolumeUp),
-        Media("volume_down", "Volume down", "Turn the volume down a step.", AppCommand.VolumeDown),
-        Media("volume_mute", "Mute / unmute", "Mute or unmute the sound.", AppCommand.VolumeMute),
+        Media(
+            "media_play_pause", "Play / Pause", "Play or pause whatever is playing.", AppCommand.MediaPlayPause,
+            ["music", "song", "audio", "video", "resume", "stop", "start"]),
+        Media(
+            "media_next", "Next track", "Skip to the next track.", AppCommand.MediaNextTrack,
+            ["music", "song", "skip", "forward"]),
+        Media(
+            "media_previous", "Previous track", "Go back to the previous track.", AppCommand.MediaPreviousTrack,
+            ["music", "song", "back", "rewind", "last"]),
+        Media(
+            "volume_up", "Volume up", "Turn the volume up a step.", AppCommand.VolumeUp,
+            ["sound", "audio", "louder", "increase", "raise"]),
+        Media(
+            "volume_down", "Volume down", "Turn the volume down a step.", AppCommand.VolumeDown,
+            ["sound", "audio", "quieter", "lower", "decrease", "reduce"]),
+        Media(
+            "volume_mute", "Mute / unmute", "Mute or unmute the sound.", AppCommand.VolumeMute,
+            ["sound", "audio", "silence", "silent", "quiet", "volume"]),
         new()
         {
             Id = "paste_snippet",
@@ -313,6 +336,7 @@ public static class ActionCatalog
             Group = CatalogGroup.Text,
             Title = "Paste a snippet",
             Description = "Put text on the clipboard, replacing what is there, and paste it with Ctrl+V.",
+            Keywords = ["type", "write", "insert", "template", "signature", "email", "address", "phrase", "copy", "clipboard"],
             Fields = [new("text", "Text", FieldKind.Text)],
             // The clipboard write is verified exactly; the paste is not, because nothing can see
             // what the focused window did with Ctrl+V. Clipboard + paste rather than type_text so a
@@ -344,6 +368,7 @@ public static class ActionCatalog
             Group = CatalogGroup.Text,
             Title = "Ask me for text, then type it",
             Description = "Show a box to type into, then type what you entered into the window you were in.",
+            Keywords = ["write", "enter", "input", "prompt", "question", "fill"],
             Fields =
             [
                 new("prompt", "Question to ask", FieldKind.Text) { Default = "Text to type" },
@@ -380,6 +405,7 @@ public static class ActionCatalog
             Group = CatalogGroup.System,
             Title = "Show a notification",
             Description = "Show a short message in the corner of the screen.",
+            Keywords = ["message", "alert", "popup", "reminder", "remind", "toast", "tell"],
             Fields =
             [
                 new("message", "Message", FieldKind.Text),
@@ -419,6 +445,7 @@ public static class ActionCatalog
             Group = CatalogGroup.Flow,
             Title = "Wait",
             Description = "Pause before the next step, for apps that need a moment after opening.",
+            Keywords = ["pause", "delay", "sleep", "hold", "timer", "seconds"],
             Fields =
             [
                 new("seconds", "Seconds", FieldKind.Seconds)
@@ -536,7 +563,8 @@ public static class ActionCatalog
     /// A system-wide media or volume key. Broadcast rather than aimed at a player, which is the
     /// execution hierarchy in miniature, and unverified because playback state is not observable.
     /// </summary>
-    private static CatalogEntry Media(string id, string title, string description, AppCommand command) =>
+    private static CatalogEntry Media(
+        string id, string title, string description, AppCommand command, IReadOnlyList<string> keywords) =>
         new()
         {
             Id = id,
@@ -544,6 +572,7 @@ public static class ActionCatalog
             Group = CatalogGroup.Media,
             Title = title,
             Description = description,
+            Keywords = keywords,
             Fields = [],
             Build = c =>
             [

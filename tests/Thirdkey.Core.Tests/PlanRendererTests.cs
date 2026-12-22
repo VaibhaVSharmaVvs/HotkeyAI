@@ -37,8 +37,8 @@ public sealed class PlanRendererTests
         var rendered = PlanRenderer.Explain(Load("media-play-pause.json"));
 
         Assert.Contains("(unverified)", rendered, StringComparison.Ordinal);
-        Assert.Contains("cannot confirm they had any effect", rendered, StringComparison.Ordinal);
-        Assert.Contains("0 of 1 actions", rendered, StringComparison.Ordinal);
+        Assert.Contains("can't tell whether they worked", rendered, StringComparison.Ordinal);
+        Assert.Contains("0 of 1 action is checked", rendered, StringComparison.Ordinal);
     }
 
     [Fact]

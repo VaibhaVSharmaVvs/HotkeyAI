@@ -37,6 +37,21 @@ public static class StepLocator
             return null;
         }
 
+        var step = Steps(plan, policy)?.FirstOrDefault(s =>
+            position >= s.FirstAction && position < s.FirstAction + s.ActionCount);
+
+        return step is null ? null : new LocatedStep(step.Step, step.Summary);
+    }
+
+    /// <summary>
+    /// Every step of a plan and which of its actions belong to it, or null if they do not line up.
+    /// </summary>
+    /// <param name="plan">The plan.</param>
+    /// <param name="policy">The policy the builder runs under.</param>
+    public static IReadOnlyList<CompiledStep>? Steps(Automation plan, PolicyOptions? policy = null)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
         var draft = DraftCompiler.Decompile(plan, policy);
         var compiled = DraftCompiler.Compile(
             draft,
@@ -47,15 +62,7 @@ public static class StepLocator
             });
 
         // Positions only line up if every step compiled back to what the plan holds.
-        if (compiled.Steps.Sum(s => s.ActionCount) != plan.Actions.Count)
-        {
-            return null;
-        }
-
-        var step = compiled.Steps.FirstOrDefault(s =>
-            position >= s.FirstAction && position < s.FirstAction + s.ActionCount);
-
-        return step is null ? null : new LocatedStep(step.Step, step.Summary);
+        return compiled.Steps.Sum(s => s.ActionCount) == plan.Actions.Count ? compiled.Steps : null;
     }
 
     /// <summary>The action with this id, however deeply nested, or null.</summary>

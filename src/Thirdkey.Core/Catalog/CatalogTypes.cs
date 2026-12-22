@@ -66,6 +66,12 @@ public sealed record FieldDefinition(string Name, string Label, FieldKind Kind)
     /// <summary>The allowed values of a <see cref="FieldKind.Choice"/> field.</summary>
     public IReadOnlyList<ChoiceOption> Options { get; init; } = [];
 
+    /// <summary>
+    /// For a <see cref="FieldKind.Choice"/> field: each option's value is an app's name, so one that
+    /// is not installed can be flagged.
+    /// </summary>
+    public bool OptionsAreApps { get; init; }
+
     /// <summary>One line of help under the field, if it needs one.</summary>
     public string? Help { get; init; }
 
@@ -126,6 +132,12 @@ public sealed class CatalogEntry
 
     /// <summary>One line under the title.</summary>
     public required string Description { get; init; }
+
+    /// <summary>
+    /// Other words people use for this, for the picker's search. Not part of what it compiles to,
+    /// so changing them needs no new <see cref="Version"/>.
+    /// </summary>
+    public IReadOnlyList<string> Keywords { get; init; } = [];
 
     /// <summary>The form, in display order. Also the order params are written to the origin.</summary>
     public IReadOnlyList<FieldDefinition> Fields { get; init; } = [];

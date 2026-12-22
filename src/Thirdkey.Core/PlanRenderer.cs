@@ -63,13 +63,12 @@ public static class PlanRenderer
 
         text.AppendLine();
         text.AppendLine(CultureInfo.InvariantCulture,
-            $"{verified} of {all.Count} actions carry a postcondition the engine can check.");
+            $"{verified} of {all.Count} {(all.Count == 1 ? "action" : "actions")} {(verified == 1 || all.Count == 1 ? "is" : "are")} checked after running.");
 
         if (verified < verifiable.Count)
         {
             text.AppendLine(
-                "The rest are reported as unverified: the engine will run them but cannot "
-                + "confirm they had any effect.");
+                "Those marked unverified run too, but Thirdkey can't tell whether they worked.");
         }
 
         return text.ToString();

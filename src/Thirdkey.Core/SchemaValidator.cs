@@ -24,6 +24,56 @@ public sealed record ValidationError(ValidationLayer Layer, string Path, string 
 {
     public override string ToString() =>
         $"[{Layer.ToString().ToLowerInvariant()}] {(Path.Length == 0 ? "(root)" : Path)}: {Message}";
+
+    /// <summary>The same problem for someone reading it in the app: where it is, then what it is.</summary>
+    public string ToPlainText()
+    {
+        var parts = Path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+        if (parts.Length == 0)
+        {
+            return Message;
+        }
+
+        // "/actions/1/then/0/app" is "Action 2.1, app", the numbers the preview shows.
+        var place = new List<string>();
+        var field = new List<string>();
+        var outcome = "";
+
+        foreach (var part in parts)
+        {
+            if (part is "actions" or "then" or "else" or "body" && field.Count == 0)
+            {
+                outcome = part == "else" ? "e" : "";
+            }
+            else if (field.Count == 0
+                && (parts[0] == "actions")
+                && int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var index))
+            {
+                if (outcome.Length > 0 && place.Count > 0)
+                {
+                    place[^1] += outcome;
+                }
+
+                place.Add((index + 1).ToString(CultureInfo.InvariantCulture));
+            }
+            else
+            {
+                field.Add(part);
+            }
+        }
+
+        var where = place.Count > 0 ? $"Action {string.Join('.', place)}" : "";
+        var name = string.Join(" ", field);
+
+        return (where, name) switch
+        {
+            ("", "") => $"Actions: {Message}",
+            ("", _) => $"{char.ToUpperInvariant(name[0])}{name[1..]}: {Message}",
+            (_, "") => $"{where}: {Message}",
+            _ => $"{where}, {name}: {Message}",
+        };
+    }
 }
 
 /// <summary>Outcome of validating a plan.</summary>
