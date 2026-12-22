@@ -83,6 +83,16 @@ public interface IRunObserver
     /// <param name="actionId">The plan's id for it, when it declared one.</param>
     void Starting(string actionType, string? actionId);
 
+    /// <summary>One of the plan's own top-level actions is about to run.</summary>
+    /// <param name="index">
+    /// Its position in the plan. Actions nested inside an <c>if</c> or a loop belong to the
+    /// top-level action that holds them, and ids are optional, so this is what ties a failure back
+    /// to the form step it came from.
+    /// </param>
+    void TopLevelStarting(int index)
+    {
+    }
+
     /// <summary>An action finished. The entry is the same one the transcript will hold.</summary>
     void Finished(LogEntry entry);
 }

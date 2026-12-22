@@ -41,6 +41,9 @@ public static class AgentHost
     /// </remarks>
     private static IReadOnlyList<KeyName> PanicChord => HotkeyChord.Panic;
 
+    /// <summary>Whether pressing the panic key would work right now. No test run starts while paused.</summary>
+    private static volatile PanicKeyState panicKey = PanicKeyState.Unavailable;
+
     /// <summary>
     /// Guards against a second agent running.
     /// </summary>
@@ -93,6 +96,12 @@ public static class AgentHost
 
         if (!owned)
         {
+            // Whoever starts it again is looking for its window.
+            if (AskForWindow())
+            {
+                return 0;
+            }
+
             AgentLog.Line(
                 "Thirdkey is already running. That copy owns the hotkeys; this one would "
                 + "register none of them and report every automation as unavailable. "
@@ -101,9 +110,12 @@ public static class AgentHost
             return 3;
         }
 
+        // Before anything slow, so that a second start during this one is not lost.
+        using var showWindow = new EventWaitHandle(false, EventResetMode.AutoReset, AgentPaths.ShowWindowEvent);
+
         try
         {
-            return StartAsync().GetAwaiter().GetResult();
+            return StartAsync(showWindow).GetAwaiter().GetResult();
         }
         finally
         {
@@ -111,7 +123,30 @@ public static class AgentHost
         }
     }
 
-    private static async Task<int> StartAsync()
+    /// <summary>Ask the agent that is already running to show its window. False if it can't be asked.</summary>
+    private static bool AskForWindow()
+    {
+        try
+        {
+            if (!EventWaitHandle.TryOpenExisting(AgentPaths.ShowWindowEvent, out var running))
+            {
+                // An agent from before this existed.
+                return false;
+            }
+
+            using (running)
+            {
+                return running.Set();
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            AgentLog.Line($"Could not ask the running copy to show its window: {ex.Message}");
+            return false;
+        }
+    }
+
+    private static async Task<int> StartAsync(EventWaitHandle showWindow)
     {
         UiThread.Report = AgentLog.Line;
 
@@ -122,6 +157,9 @@ public static class AgentHost
 
         // Before anything below creates a file or folder of its own in the new store.
         var migrationError = BringOverLegacyInstall();
+
+        // After the move, so someone coming from the old name is not greeted as new.
+        var firstRun = !Directory.Exists(AgentPaths.Automations);
         Directory.CreateDirectory(AgentPaths.Automations);
 
         ReportStoreAcl();
@@ -161,7 +199,8 @@ public static class AgentHost
         Report(loaded, registrations, history);
         history.Save();
 
-        var desktop = new WindowsDesktop(new WpfPrompts());
+        var trials = new TrialPickedApps(policy.PickedApps);
+        var desktop = new WindowsDesktop(new WpfPrompts(), new AppResolver(trials));
         var executor = new PlanExecutor(desktop, new PathGuard(policy.AllowedRoots, new WindowsRealPath()));
         // RunContinuationsAsynchronously matters here. Quit is signalled from the tray menu's
         // click handler, which runs on the UI thread; without this the whole shutdown sequence —
@@ -169,15 +208,15 @@ public static class AgentHost
         // thread, with the menu still on the stack, tearing down the UI from inside itself.
         var quit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        // The last run of each automation, kept so the dashboard can build a repair prompt from
-        // real evidence rather than from what the user remembers. In memory only: a run from
-        // before the agent started is in the log file, and parsing a transcript back out of a
-        // text log to feed a repair prompt would be building on a guess.
-        var lastRuns = new System.Collections.Concurrent.ConcurrentDictionary<string, RunRecord>(
-            StringComparer.OrdinalIgnoreCase);
-
         // Every execution goes through here, whether a key started it or the dashboard did.
-        var runner = new AutomationRunner(executor, lastRuns);
+        var runner = new AutomationRunner(executor, AgentLog.Line, AgentLog.Raw);
+
+        // How each automation last went, kept across restarts so the list can still say.
+        var lastRuns = new LastRuns(runner, new JsonLastRunStorage(AgentPaths.LastRuns, AgentLog.Line), policy);
+        lastRuns.KeepOnly(loaded.Select(a => a.FileName));
+
+        // Opens an automation where it can be fixed. Set once the dashboard's host exists.
+        Action<string> fix = _ => { };
 
         host.Pressed += name =>
         {
@@ -197,7 +236,7 @@ public static class AgentHost
                 }
             }
 
-            _ = Task.Run(() => runner.RunAsync(name, plan, "triggered"));
+            _ = Task.Run(() => RunFromHotkeyAsync(name, plan, lastRuns, fix));
         };
 
         var live = registrations.Values.Count(r => r.Registered);
@@ -216,6 +255,7 @@ public static class AgentHost
         // Releases every chord, and puts them all back when the caller is done with it.
         IDisposable Suspend()
         {
+            panicKey = PanicKeyState.Paused;
             host.UnregisterAll();
             return new Restore(Rebind);
         }
@@ -228,15 +268,21 @@ public static class AgentHost
             Suspend,
             lastRuns,
             versions,
-            runner,
+            new DraftTestGate(runner, () => panicKey, policy, trials),
             desktop.Resolver,
             new JsonSettingsStorage(AgentPaths.Settings, AgentLog.Line));
+
+        fix = fileName => DashboardWindow.OpenToFix(dashboard, fileName);
 
         using var tray = await TrayIcon.ShowAsync(
             Tooltip(loaded.Count, live),
             () => Menu(store, runnable, dashboard, Rebind, runner, quit),
             () => DashboardWindow.Open(dashboard),
             AgentLog.Line).ConfigureAwait(false);
+
+        // A second start asks for the window through this.
+        var asked = ThreadPool.RegisterWaitForSingleObject(
+            showWindow, (_, _) => DashboardWindow.Open(dashboard), null, Timeout.Infinite, executeOnlyOnce: false);
 
         using var watcher = new AutomationWatcher(AgentPaths.Automations, () =>
         {
@@ -250,6 +296,7 @@ public static class AgentHost
             AgentLog.Line();
             AgentLog.Line("The automations folder changed.");
             Rebind();
+            DashboardWindow.RefreshOpen();
 
             // Said out loud, because the whole point is to shorten the gap between saving a plan
             // and being asked about it. Anything new stays inert until it is approved, so this
@@ -273,12 +320,22 @@ public static class AgentHost
 
         // The one moment this process is allowed to interrupt: it has just started, has no window,
         // and the user needs to know it is alive and how much of it is working.
-        tray.Notify(
-            "Thirdkey is running",
-            live == loaded.Count
-                ? $"{live} automations are live."
-                : $"{live} of {loaded.Count} automations are live. Open the log for details.",
-            isError: live < loaded.Count);
+        if (firstRun)
+        {
+            DashboardWindow.Open(dashboard);
+            tray.Notify(
+                "Thirdkey is running",
+                "It stays in the tray, next to the clock. Click its icon to open it again.");
+        }
+        else
+        {
+            tray.Notify(
+                "Thirdkey is running",
+                live == loaded.Count
+                    ? $"{LiveCount.Describe(live, loaded.Count)}."
+                    : $"{LiveCount.Describe(live, loaded.Count)}. Open Thirdkey to see the rest.",
+                isError: live < loaded.Count);
+        }
 
         if (migrationError is not null)
         {
@@ -289,11 +346,53 @@ public static class AgentHost
         }
 
         await quit.Task.ConfigureAwait(false);
+        asked.Unregister(null);
         AgentLog.Line("Stopping.");
         return 0;
     }
 
     // ---------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Run an automation because its hotkey was pressed, and say so if it does not finish.
+    /// </summary>
+    /// <remarks>
+    /// Someone who pressed a key has no window open and no reason to read a log. Without a message
+    /// a failed run looks the same as a hotkey that was never pressed.
+    /// </remarks>
+    private static async Task RunFromHotkeyAsync(
+        string name, Automation plan, LastRuns lastRuns, Action<string> fix)
+    {
+        try
+        {
+            var (attempt, run) = await lastRuns.RunAsync(name, plan, "triggered").ConfigureAwait(false);
+
+            if (attempt.Refusal is not null)
+            {
+                RunNotice.Show(
+                    $"{plan.Name} didn't start",
+                    "Thirdkey is still running the last hotkey. Ctrl+Alt+Shift+Esc stops it.");
+                return;
+            }
+
+            if (run is not { Succeeded: true } and not { Stopped: true })
+            {
+                RunNotice.Show(
+                    $"{plan.Name} didn't finish",
+                    run?.Problem ?? "It stopped before it finished.",
+                    "Fix it",
+                    () => fix(name));
+            }
+
+            DashboardWindow.RefreshOpen();
+        }
+#pragma warning disable CA1031 // Nothing awaits this, so an exception here would vanish.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            AgentLog.Line($"[{name}] reporting the run failed: {ex}");
+        }
+    }
 
     private static IReadOnlyList<TrayCommand> Menu(
         AutomationStore store,
@@ -317,7 +416,7 @@ public static class AgentHost
 
         return
         [
-            new TrayCommand($"{live} of {loaded.Count} automations live"),
+            new TrayCommand(LiveCount.Describe(live, loaded.Count)),
             TrayCommand.Separator,
 
             // A mouse-reachable abort. The panic key is the fast path, but it can fail to
@@ -458,6 +557,7 @@ public static class AgentHost
     private static void RegisterPanic(HotkeyHost host)
     {
         var result = host.Register("__panic", PanicChord);
+        panicKey = result.Registered ? PanicKeyState.Live : PanicKeyState.Unavailable;
 
         AgentLog.Line(result.Registered
             ? "Panic key   Ctrl+Alt+Shift+Esc — stops a running automation."
@@ -510,10 +610,7 @@ public static class AgentHost
             "|",
             store.Load(AgentPaths.Automations).Select(a => $"{a.FileName}:{a.ContentHash}"));
 
-    private static string Tooltip(int total, int live) =>
-        live == total
-            ? $"Thirdkey — {live} automations live"
-            : $"Thirdkey — {live} of {total} live, {total - live} not running";
+    private static string Tooltip(int total, int live) => $"Thirdkey: {LiveCount.Describe(live, total)}";
 
     private static Dictionary<string, RegistrationResult> Register(
         HotkeyHost host,

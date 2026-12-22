@@ -21,6 +21,12 @@ public sealed record PolicyOptions
     /// <summary>Logical application names that resolve.</summary>
     public IReadOnlySet<string> KnownApps { get; init; } = AppRegistry.KnownApps;
 
+    /// <summary>
+    /// Apps the user picked on this PC. Empty by default, so a plan naming one is refused anywhere
+    /// the list was not supplied.
+    /// </summary>
+    public IPickedApps PickedApps { get; init; } = PickedAppList.Empty;
+
     /// <summary>Cap on total actions, nested ones included.</summary>
     public int MaxActions { get; init; } = 200;
 

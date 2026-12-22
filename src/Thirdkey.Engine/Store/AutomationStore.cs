@@ -393,6 +393,142 @@ public sealed class AutomationStore(
         }
     }
 
+    /// <summary>
+    /// Delete an automation, and everything remembered under its name.
+    /// </summary>
+    /// <remarks>
+    /// Approval, the switch and the verdict are all kept by file name. Left behind, they would
+    /// attach themselves to the next automation saved under that name, which could then arrive
+    /// switched off for no visible reason.
+    /// </remarks>
+    /// <param name="directory">The automations folder.</param>
+    /// <param name="fileName">Which one.</param>
+    /// <param name="deleted">What <see cref="Undelete"/> needs, or null if nothing was deleted.</param>
+    /// <returns>Null on success, or why it was not deleted.</returns>
+    public string? Delete(string directory, string fileName, out DeletedAutomation? deleted)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        deleted = null;
+
+        if (!IsPlainWindowsFileName(fileName)
+            || !fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"\"{fileName}\" is not a valid automation file name.";
+        }
+
+        var path = Path.Combine(directory, fileName);
+        DeletedAutomation snapshot;
+
+        try
+        {
+            snapshot = new DeletedAutomation(
+                fileName,
+                path,
+                File.ReadAllBytes(path),
+                approvals.Read().GetValueOrDefault(fileName),
+                disabled?.Read().Contains(fileName) != true,
+                health?.Read().GetValueOrDefault(fileName));
+
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return $"{fileName} is no longer in the automations folder.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"Could not delete {fileName}: {ex.Message}";
+        }
+
+        deleted = snapshot;
+
+        try
+        {
+            Revoke(fileName);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            // The file is gone, so nothing can run. The leftover approval matches only this exact
+            // content, which the person had already read and approved.
+        }
+
+        SetEnabled(fileName, enabled: true);
+        WriteHealth(fileName, null);
+        return null;
+    }
+
+    /// <summary>
+    /// Put back what <see cref="Delete"/> removed.
+    /// </summary>
+    /// <remarks>
+    /// The approval comes back only as the hash it was, for the bytes written here. A file that
+    /// was waiting for review before it was deleted is still waiting afterwards.
+    /// </remarks>
+    /// <returns>Null on success, or why it was not put back.</returns>
+    public string? Undelete(DeletedAutomation deleted)
+    {
+        ArgumentNullException.ThrowIfNull(deleted);
+
+        try
+        {
+            // CreateNew, so undo can never overwrite something saved under the name since.
+            using var stream = new FileStream(deleted.Path, FileMode.CreateNew, FileAccess.Write);
+            stream.Write(deleted.Content);
+        }
+        catch (IOException) when (File.Exists(deleted.Path))
+        {
+            return $"{deleted.FileName} exists again, so the deleted one was not put back over it.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"Could not put {deleted.FileName} back: {ex.Message}";
+        }
+
+        SetEnabled(deleted.FileName, deleted.WasEnabled);
+        WriteHealth(deleted.FileName, deleted.Health);
+
+        if (deleted.ApprovedHash is not { } hash)
+        {
+            return null;
+        }
+
+        try
+        {
+            approvals.Write(new Dictionary<string, string>(approvals.Read(), StringComparer.OrdinalIgnoreCase)
+            {
+                [deleted.FileName] = hash,
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            return $"{deleted.FileName} is back, but its approval could not be recorded ({ex.Message}). "
+                 + "It will not run until you approve it.";
+        }
+
+        return null;
+    }
+
+    private void WriteHealth(string fileName, HealthRecord? record)
+    {
+        if (health is null)
+        {
+            return;
+        }
+
+        var updated = new Dictionary<string, HealthRecord>(health.Read(), StringComparer.OrdinalIgnoreCase);
+
+        if (record is not null)
+        {
+            updated[fileName] = record;
+        }
+        else if (!updated.Remove(fileName))
+        {
+            return;
+        }
+
+        health.Write(updated);
+    }
+
     /// <summary>SHA-256 of a file's bytes, normalised for line endings.</summary>
     /// <remarks>
     /// Line endings are normalised so that an editor rewriting CRLF as LF — or git doing it on

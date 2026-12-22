@@ -63,6 +63,14 @@ would have let saving approve it. The code refuses, and that should stay.
 **Changing only the hotkey in the app keeps the approval.** The app made that edit and knows
 nothing else changed. Restoring an old version does need approval again.
 
+**A picked app is named by what it starts.** The name in the plan ends in a fingerprint of the path
+or Store ID and the shortcut's options, and is calculated each time the list is read. A plain name
+would let anyone who can edit the list redirect an approved hotkey. The cost is that an app which
+moves to a new folder must be chosen again.
+
+**A picked app's process name is not used as proof that it opened.** It is only a guess from the file
+name. A wrong guess would fail a step on a PC where the app opened perfectly.
+
 **The folder watcher can only ask.** A dropped file is noticed and offered for review. It never
 runs on its own.
 
@@ -71,6 +79,10 @@ runs on its own.
 **The engine can check effects, not intent.** It can see that a window appeared, not that it was
 the right one. "Unverified" is the engine's word about one step. "Tested" is the person's word
 about the whole hotkey, is tied to the exact version, and never decides whether it may run.
+
+**An unsaved draft can be tested once.** This is the only way anything runs unapproved. The app holds
+the version it listed and hands out a single-use ticket, so what runs cannot differ from what was
+shown. A yes to "Did it do what you wanted?" is stored against that exact content.
 
 **A test run is a real run.** A dry run would miss the failures worth finding, which only happen
 against real windows.
@@ -134,8 +146,38 @@ new folder.
 The logo is drawn by `tools/icon/make_icon.py`. Still to check on a real PC: an upgrade with approved
 hotkeys, and the tray icon on light and dark taskbars at 100% and 150% scaling.
 
+## Deleting, and messages about hotkeys
+
+- **Delete offers Undo instead of asking first.** The hotkey stops at once, which is what someone
+  deleting a misbehaving hotkey needs. Undo lasts while the dashboard is open.
+- **Undo cannot approve anything.** It puts back the approval the same content had before, so a plan
+  that was waiting for review still is. It never overwrites a newer file of the same name.
+- **Deleting clears the approval, the on/off switch and the "not working" mark**, so a new automation
+  with the same name starts clean. Saved versions stay in the versions folder.
+- **Common shortcuts are a warning, not a block.** Someone may want Ctrl+S to do something else.
+- **The failure message never takes focus**, because the person is probably typing in another app.
+  Endings they chose, such as cancelling a picker or pressing the panic key, show no message.
+
+## Making the state of a hotkey clear
+
+- **Repair explains and links to the step.** It used to build a prompt to paste into an AI tool,
+  which needed this repository open.
+- **The review page shows the steps in words and the exact description.** The words are easier to
+  read. The exact description is what the person approves, so it stays on the page.
+- **History compares steps, not text.** If the text differs and the steps do not, it says so and
+  points at the exact text rather than showing nothing.
+- **The last run is kept in `runs.json`, without its transcript**, because a transcript can hold what
+  someone typed. It is dropped when the steps change, so an old result never describes a new version.
+- **Two automations may have the same name.** It is a warning, because each has its own file and
+  hotkey.
+- **Starting Thirdkey again opens its window.** A second copy never runs.
+
 ## Known limits
 
+- Store apps can be opened, but not with a file or folder. Most cannot be switched to or closed
+  either, because their windows belong to a shared Windows process.
+- Older Windows Installer shortcuts are missing from the app list, because they point at an icon
+  file instead of the program. Browse works for them.
 - Typing into an elevated window is refused. That it would otherwise fail silently was never
   observed.
 - Multi-monitor moves have been run on one display only.

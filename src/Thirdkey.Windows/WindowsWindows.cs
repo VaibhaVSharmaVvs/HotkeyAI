@@ -161,7 +161,7 @@ public sealed class WindowsWindows : IWindows
     /// once for the window that won.
     /// </para>
     /// </remarks>
-    private static List<(nint Handle, string Title)> Candidates()
+    internal static List<(nint Handle, string Title)> Candidates()
     {
         var found = new List<(nint, string)>();
 
@@ -289,7 +289,7 @@ public sealed class WindowsWindows : IWindows
         return true;
     }
 
-    private static string? ProcessName(uint processId)
+    internal static string? ProcessName(uint processId)
     {
         try
         {

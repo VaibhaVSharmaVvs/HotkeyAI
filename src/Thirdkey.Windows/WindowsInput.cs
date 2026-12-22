@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Thirdkey.Core.Dsl;
+using Thirdkey.Core.Policy;
 using Thirdkey.Engine.Platform;
 
 namespace Thirdkey.Windows;
@@ -74,6 +75,11 @@ public sealed class WindowsInput : IInput
             // window and reports nothing, so without this check the automation appears to
             // succeed while doing absolutely nothing.
             return ValueTask.FromResult(InputHazard.ElevatedWindow);
+        }
+
+        if (TerminalInput.IsTerminal(className, WindowsWindows.ProcessName(processId)))
+        {
+            return ValueTask.FromResult(InputHazard.Terminal);
         }
 
         if (FocusIsMasked(thread))

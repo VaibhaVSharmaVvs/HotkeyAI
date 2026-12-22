@@ -25,5 +25,5 @@ Steps
       note: Still quoted inline: disclosure must not cost readability in the common case.
       (unverified)
 
-0 of 4 actions carry a postcondition the engine can check.
-The rest are reported as unverified: the engine will run them but cannot confirm they had any effect.
+0 of 4 actions are checked after running.
+Those marked unverified run too, but Thirdkey can't tell whether they worked.

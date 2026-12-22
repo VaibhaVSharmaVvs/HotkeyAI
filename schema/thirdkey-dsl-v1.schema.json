@@ -450,7 +450,7 @@
           "const": "launch_process"
         },
         "app": {
-          "description": "Logical application name resolved by the engine's app registry. Known values include: vscode, explorer, chrome, edge, firefox, terminal, powershell, notepad, spotify, slack, teams, discord, cursor, outlook, obsidian. If the app you need is absent, use 'path'.",
+          "description": "Logical application name resolved by the engine's app registry. Known values include: vscode, explorer, chrome, edge, firefox, terminal, powershell, notepad, spotify, slack, teams, discord, cursor, outlook, obsidian. If the app you need is absent, use 'path'. Any other name was made by the app itself when the user picked an app on their own PC, and works only there: never invent one.",
           "type": "string"
         },
         "path": {
@@ -458,7 +458,7 @@
           "$ref": "#/$defs/TemplateString"
         },
         "argv": {
-          "description": "Arguments as a list of separate strings, never one command line. Each element is passed as a single argument, so no quoting or escaping is needed and shell metacharacters have no special meaning.",
+          "description": "Arguments as a list of separate strings, never one command line. Each element is passed as a single argument, so no quoting or escaping is needed and shell metacharacters have no special meaning. Arguments cannot be used to run a command: shells and script hosts, including powershell, accept none; terminal accepts only -d and a full folder path; explorer accepts one full path to a folder or document; other known apps accept files, folders, addresses and a short list of options.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/TemplateString"
@@ -796,7 +796,7 @@
       }
     },
     "SendKeys": {
-      "description": "Send one keyboard chord to whichever window currently has focus. Focus the target window first. This is a last resort: prefer launching with arguments, or send_appcommand for media keys, because synthetic input cannot reach windows running at a higher integrity level than this application and will silently do nothing there.",
+      "description": "Send one keyboard chord to whichever window currently has focus. Focus the target window first. This is a last resort: prefer launching with arguments, or send_appcommand for media keys, because synthetic input cannot reach windows running at a higher integrity level than this application and will silently do nothing there. Refused when a terminal is in front, except for chords that only switch or arrange windows, such as ALT+TAB.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -839,7 +839,7 @@
       }
     },
     "TypeText": {
-      "description": "Type literal text into the focused window. The application refuses to run this when the foreground window is a password field, a credential prompt, or a UAC dialog. Never put secrets in a plan — plans are stored as plain JSON on disk.",
+      "description": "Type literal text into the focused window. The application refuses to run this when the foreground window is a password field, a credential prompt, a UAC dialog, or a terminal. Never put secrets in a plan — plans are stored as plain JSON on disk.",
       "type": "object",
       "additionalProperties": false,
       "required": [

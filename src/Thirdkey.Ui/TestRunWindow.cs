@@ -16,8 +16,8 @@ namespace Thirdkey.Ui;
 /// <para>
 /// Steps appear as they start, so an automation that hangs shows <em>which</em> step it is hanging
 /// on rather than simply stopping. The run ends on what the engine could confirm; whether it did
-/// what the user meant is theirs to judge by watching, and Repair on the row is where they say
-/// it did not. The app no longer asks them to tick a box saying it works.
+/// what the user meant is theirs to judge by watching, so it asks, and only a yes clears the
+/// "Not tested" label.
 /// </para>
 /// <para>
 /// It is a real run against the real desktop, which is why it is gated on approval and why the
@@ -40,6 +40,9 @@ internal sealed class TestRunWindow : Window, IDisposable
     private string transcript = "";
     private bool finished;
 
+    /// <summary>The file as it was when the run started.</summary>
+    private string? before;
+
     /// <summary>Set once this window starts closing, so a late step cannot touch it.</summary>
     private bool closing;
 
@@ -48,11 +51,12 @@ internal sealed class TestRunWindow : Window, IDisposable
         this.host = host;
         this.entry = entry;
 
-        Title = $"Test run — {entry.Name}";
+        Title = $"Test run of {entry.Name}";
         Width = 800;
         Height = 600;
         Icon = TrayIcon.WindowIcon();
         Fluent.Chrome(this);
+        Fluent.CloseOnEscape(this);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         var layout = new Grid { Margin = new Thickness(24) };
@@ -79,7 +83,7 @@ internal sealed class TestRunWindow : Window, IDisposable
         scroller = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Padding = new Thickness(10),
             Content = lines,
         };
@@ -93,7 +97,7 @@ internal sealed class TestRunWindow : Window, IDisposable
         layout.Children.Add(card);
 
         stop = Fluent.IconButton(Fluent.Cross, "Stop", () => cancellation.Cancel(), Palette.Danger,
-            "Stop the run. The panic key also works.");
+            "Stop the run. Ctrl+Alt+Shift+Esc also stops it.");
 
         // Shown once the run ends: the details are only complete then.
         done = new StackPanel
@@ -157,6 +161,7 @@ internal sealed class TestRunWindow : Window, IDisposable
         var steps = new Progress<RunStep>(Add);
 
         TestRunResult result;
+        before = host.ReadCurrent(entry.FileName);
 
         try
         {
@@ -182,12 +187,8 @@ internal sealed class TestRunWindow : Window, IDisposable
     /// Render one step.
     /// </summary>
     /// <remarks>
-    /// A <see cref="StepMood.Running"/> step is a caption, not a line. Actions nest — a
-    /// <c>foreach</c> is announced before its body and logged after it — so treating "started" as
-    /// a row to be replaced later would need a stack, and would still end up printing a parent's
-    /// result above its children's. The caption sidesteps all of it: the list only ever holds
-    /// finished steps, in exactly the order the transcript holds them, and the caption says what
-    /// is happening now.
+    /// A <see cref="StepMood.Running"/> step is a caption, not a line: the list only ever holds
+    /// finished steps, and the caption says what is happening now.
     /// </remarks>
     private void Add(RunStep step)
     {
@@ -208,7 +209,7 @@ internal sealed class TestRunWindow : Window, IDisposable
 
         if (step.Mood == StepMood.Running)
         {
-            caption.Text = $"Running  ·  {step.Text}";
+            caption.Text = $"Running: {step.Text}";
             caption.Foreground = Palette.Muted;
             return;
         }
@@ -221,29 +222,35 @@ internal sealed class TestRunWindow : Window, IDisposable
         {
             Text = step.Time,
             Foreground = Palette.Muted,
-            FontFamily = Fluent.MonoFont,
             FontSize = Fluent.Type.Caption,
-            Margin = new Thickness(0, 0, 10, 0),
+            Margin = new Thickness(0, 2, 12, 0),
         };
 
         Grid.SetColumn(time, 0);
         row.Children.Add(time);
 
-        var text = new TextBlock
+        var text = new StackPanel();
+        text.Children.Add(new TextBlock
         {
             Text = step.Text,
+            Foreground = Palette.Text,
+            FontSize = Fluent.Type.Body,
+            TextWrapping = TextWrapping.Wrap,
+        });
+        text.Children.Add(new TextBlock
+        {
+            Text = step.Result ?? "",
             Foreground = Ink(step.Mood),
-            FontFamily = Fluent.MonoFont,
             FontSize = Fluent.Type.Caption,
             TextWrapping = TextWrapping.Wrap,
-        };
+        });
 
         Grid.SetColumn(text, 1);
         row.Children.Add(text);
 
         lines.Children.Add(new Border
         {
-            Padding = new Thickness(4, 2, 4, 2),
+            Padding = new Thickness(4, 4, 4, 4),
             Child = row,
         });
 
@@ -257,6 +264,11 @@ internal sealed class TestRunWindow : Window, IDisposable
 
         stop.Visibility = Visibility.Collapsed;
         done.Visibility = Visibility.Visible;
+
+        if (result.Succeeded && !cancellation.IsCancellationRequested)
+        {
+            Ask();
+        }
 
         if (cancellation.IsCancellationRequested)
         {
@@ -286,6 +298,43 @@ internal sealed class TestRunWindow : Window, IDisposable
         }
     }
 
+    /// <summary>Only the user can say it did the right thing, so ask, and record a yes or a no.</summary>
+    private void Ask()
+    {
+        var question = new StackPanel { Orientation = Orientation.Horizontal };
+        var ask = Fluent.Caption("Did it do what you wanted?");
+        ask.VerticalAlignment = VerticalAlignment.Center;
+        ask.Margin = new Thickness(0, 0, 12, 0);
+        question.Children.Add(ask);
+
+        void Answer(bool worked)
+        {
+            // The mark is about the version that ran, so not if the file changed meanwhile.
+            var same = before is not null && host.ReadCurrent(entry.FileName) == before;
+
+            if (worked && same)
+            {
+                host.SetHealth(entry.FileName, HealthState.Works, null);
+            }
+            else if (!worked && entry.Health == HealthState.Works)
+            {
+                host.SetHealth(entry.FileName, HealthState.Untested, null);
+            }
+
+            question.Visibility = Visibility.Collapsed;
+            caption.Text = !worked ? "Not marked as tested. Use Edit to change its steps."
+                : same ? "Marked as tested."
+                : "Not marked as tested: the file changed while it ran.";
+            caption.Foreground = Palette.Text;
+        }
+
+        question.Children.Add(Fluent.TextButton(
+            "Yes", () => Answer(worked: true)));
+        question.Children.Add(Fluent.TextButton(
+            "No", () => Answer(worked: false)));
+        done.Children.Insert(0, question);
+    }
+
     private void CopyTranscript()
     {
         if (transcript.Length == 0)
@@ -301,7 +350,7 @@ internal sealed class TestRunWindow : Window, IDisposable
         catch (System.Runtime.InteropServices.ExternalException)
         {
             // Another process holds the clipboard. Worth saying rather than appearing to work.
-            caption.Text = "Could not copy — something else is holding the clipboard.";
+            caption.Text = "Couldn't copy, because another app is using the clipboard.";
             caption.Foreground = Palette.Danger;
         }
     }

@@ -64,6 +64,9 @@ public enum InputHazard
     /// <summary>Foreground runs elevated, so input would silently go nowhere.</summary>
     ElevatedWindow,
 
+    /// <summary>Foreground is a terminal, where typed or pasted text is a command.</summary>
+    Terminal,
+
     /// <summary>
     /// The window that was going to receive this input is no longer the one in front.
     /// </summary>
@@ -88,6 +91,18 @@ public enum InputHazard
 /// </param>
 public readonly record struct AppResolution(string? Path, string? Refusal)
 {
+    /// <summary>What to call the app in a message, or null to use its logical name.</summary>
+    public string? DisplayName { get; init; }
+
+    /// <summary>The ID to start a Store app by, in place of <see cref="Path"/>.</summary>
+    public string? StoreId { get; init; }
+
+    /// <summary>Options that always come before the plan's own, from the app's shortcut.</summary>
+    public IReadOnlyList<string>? FixedArguments { get; init; }
+
+    /// <summary>The folder to start in when the plan names none, or null for the engine's own.</summary>
+    public string? StartIn { get; init; }
+
     public static AppResolution None => new(null, null);
 
     public static AppResolution At(string path) => new(path, null);
@@ -105,6 +120,9 @@ public interface IProcesses
         IReadOnlyList<string> argv,
         string? workingDirectory,
         CancellationToken cancellationToken);
+
+    /// <summary>Start a Store app by the ID Windows gives it.</summary>
+    ValueTask LaunchStoreAppAsync(string storeId, CancellationToken cancellationToken);
 
     ValueTask<bool> IsRunningAsync(string processName, CancellationToken cancellationToken);
 

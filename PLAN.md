@@ -51,35 +51,37 @@ change and delete it, with no help.
 
 Do first, in this order:
 
-- [ ] **Delete a hotkey.** Add Delete beside Edit, with a confirmation or Undo. The hotkey stops
+- [x] **Delete a hotkey.** Add Delete beside Edit, with a confirmation or Undo. The hotkey stops
       and the row goes at once.
-- [ ] **Warn before taking a common shortcut** such as Ctrl+C, V, X, Z, S or A, and suggest a free
+- [x] **Warn before taking a common shortcut** such as Ctrl+C, V, X, Z, S or A, and suggest a free
       one. Today Ctrl+C is shown as "available" and saves.
-- [ ] **Say when a hotkey fails.** Show a short message with the reason and a button to fix it,
+- [x] **Say when a hotkey fails.** Show a short message with the reason and a button to fix it,
       and update the open list straight away. Today it only writes to a log.
-- [ ] **Open any app.** List the apps installed on the PC and add Browse. Today the form knows 15.
-      See [the safety note](#letting-people-pick-any-app).
-- [ ] **Test before saving.** Build the flow in [Testing before saving](#testing-before-saving).
-- [ ] **Hide "Describe it with AI"** until Goal 3. Today it copies a prompt that only works with
+- [x] **Open any app.** List the apps installed on the PC and add Browse. See
+      [the safety note](#letting-people-pick-any-app). Store apps and self-updating apps still need
+      checking on Windows: BLD-FLD-01 to 01f in the [test plan](docs/qa/builder-test-plan.md).
+- [x] **Test before saving.** Build the flow in [Testing before saving](#testing-before-saving).
+      "Run only this step" is not built.
+- [x] **Hide "Describe it with AI"** until Goal 3. Today it copies a prompt that only works with
       this repository open. Keep "Paste a plan" for advanced users, and label it that way.
-- [ ] **Add automated tests for `AutomationRunner`:** the panic key and the one-run-at-a-time
-      rule. They have none, and test-before-save builds on them.
+- [x] **Add automated tests for `AutomationRunner`:** the panic key and the one-run-at-a-time
+      rule. Test-before-save builds on them.
 
 Then fix what confuses people:
 
-- [ ] Open the main window on first run, and whenever the app is started again.
-- [ ] Repair: say what failed in plain words and link to the step, instead of a prompt to paste.
-- [ ] History: describe a change in words, such as "Step 2 removed", instead of raw code.
-- [ ] Show one state, "Waiting for review", instead of "On" and "Needs review" together.
-- [ ] Review page: wrap long lines, so nothing is cut off above "I have read this".
-- [ ] Approval box on save: list every step. Today it shows the name, hotkey and step count.
-- [ ] Say "Will be checked when it runs" on steps that have never run, not a green "Checked".
-- [ ] Action search: add everyday words, match app names, drop scattered-letter matches.
-- [ ] List: add a one-line summary to each row, and warn about duplicate names.
-- [ ] Keep "last run" after the app restarts.
-- [ ] Website step: flag a browser that is not installed.
-- [ ] Add help inside the app, including the panic key, Ctrl+Alt+Shift+Esc.
-- [ ] Polish: replace developer words, make Esc close every window, fix "1 actions", rename
+- [x] Open the main window on first run, and whenever the app is started again.
+- [x] Repair: say what failed in plain words and link to the step, instead of a prompt to paste.
+- [x] History: describe a change in words, such as "Step 2 removed", instead of raw code.
+- [x] Show one state, "Waiting for review", instead of "On" and "Needs review" together.
+- [x] Review page: wrap long lines, so nothing is cut off above "I have read this".
+- [x] Approval box on save: list every step. Today it shows the name, hotkey and step count.
+- [x] Say "Will be checked when it runs" on steps that have never run, not a green "Checked".
+- [x] Action search: add everyday words, match app names, drop scattered-letter matches.
+- [x] List: add a one-line summary to each row, and warn about duplicate names.
+- [x] Keep "last run" after the app restarts.
+- [x] Website step: flag a browser that is not installed.
+- [x] Add help inside the app, including the panic key, Ctrl+Alt+Shift+Esc.
+- [x] Polish: replace developer words, make Esc close every dialog, fix "1 actions", rename
       "More" to what it holds, and put Start at login in Settings.
 
 Before merging:
@@ -188,8 +190,9 @@ A hotkey can be saved untested, with a "Not tested" label, because some cannot s
 at that moment. "Run only this step" is offered only for steps that stand alone, such as opening
 an app: pasting or pressing Play acts on whatever window is in front.
 
-What the code needs: a way to run an unsaved draft through `AutomationRunner`, and a link from a
-failed action back to its form step. **This changes safety control 4** and needs its own tests.
+Where it lives: `DraftTestGate` in the engine decides what may be tested, with its own tests. **It
+changes safety control 4.** A hand-written step whose JSON was edited in the builder must be saved
+before it can be tested, because that JSON may have been pasted.
 
 ## Safety controls
 
@@ -198,19 +201,25 @@ Requirements, not polish. Code comments refer to these by number, so do not renu
 1. **Panic key and caps.** Ctrl+Alt+Shift+Esc stops the running automation and releases held keys.
    A run is limited to 200 actions and 120 seconds.
 2. **Only known actions.** Unknown actions and fields are refused. There is no shell action. An
-   app must be a known name or sit under an allowed folder, and `open_path` refuses anything
-   Windows executes, such as `.exe`, `.bat`, `.ps1`, `.lnk` and `.url`. Paths built from variables
-   are checked again at run time.
+   app must be a known name, one the person picked on this PC, or sit under an allowed folder, and
+   `open_path` refuses anything Windows executes, such as `.exe`, `.bat`, `.ps1`, `.lnk` and `.url`.
+   Shells, terminals and script hosts open as a plain window but accept no commands, and known apps
+   accept only listed options (`LaunchArguments.cs`). Any other program, picked or named by path,
+   still accepts any arguments. Paths and arguments built from variables are checked again at run
+   time.
 3. **Sensitive-window guard.** Before and during typing, refuse a Windows permission prompt, a
-   credential prompt, a password field or an elevated window. Typing also stops if the front
-   window changes. The password check covers Win32 and WinForms only. It does **not** see password
-   fields in browsers, Electron or WPF apps.
+   credential prompt, a password field, an elevated window or a terminal (`TerminalInput.cs`). In
+   a terminal, only key presses that switch or arrange windows are sent. Terminals are recognised
+   by window class and program name; one built into another app, such as an editor, is not. Typing
+   also stops if the front window changes. The password check covers Win32 and WinForms only. It
+   does **not** see password fields in browsers, Electron or WPF apps.
 4. **Nothing runs unapproved.** Approval is tied to the exact content of the file and stored under
    DPAPI, in a folder only the user and SYSTEM can write to. Saving from the builder approves,
    because the person just built and read it. A file that arrives any other way, or changes
    outside the app, stays inert until a person reviews it.
-   *Proposed for Goal 1:* one test run of an unsaved draft, only for a workflow open in the
-   builder and only for that exact version. Never for a pasted, imported or changed file.
+   *One exception:* the person may start one test run of an unsaved draft, only for a workflow open
+   in the builder and only for the exact version whose steps they were just shown. Never for a
+   pasted, imported or changed file. It approves nothing and turns nothing on.
 5. **Ask before closing an app, every run.** The prompt says how many processes will close. It
    does not appear when there is nothing to close.
 6. **Never log secrets.** Typed text, clipboard content and prompt answers are kept out of logs,
@@ -222,10 +231,21 @@ Requirements, not polish. Code comments refer to these by number, so do not renu
 
 ### Letting people pick any app
 
-This widens what a hotkey can start, so it touches control 2. The person must choose the app from
-a picker on their own PC, and the choice is stored on that PC. A plan that arrives any other way
-and names an unknown app is refused or reviewed, never trusted. Write this design down and review
-it before building it.
+This widens what a hotkey can start, so it is part of control 2. The design was reviewed and
+approved in December 2026:
+
+- The person chooses the app in the form, from the Start menu or with Browse. Saving adds it to a
+  list on that PC, encrypted for their Windows account. Nothing else adds to the list. A test
+  before saving can start an app just picked, in that one run only, and leaves it off the list.
+- The plan names the app by a fingerprint of what will be started. If the entry is edited, the
+  hotkey stops working instead of starting something else.
+- A plan that names an app not on this PC's list is refused. One that names an app on the list is
+  reviewed like any other, and the review shows the program's location.
+- Command tools, programs on a network drive, and programs in Downloads or a temporary folder
+  cannot be picked. This is checked again at every start.
+
+Not covered: a program replaced by another file at the same path. The well-known apps have the same
+limit.
 
 ## Risks
 

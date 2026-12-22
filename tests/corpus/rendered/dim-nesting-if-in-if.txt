@@ -10,5 +10,5 @@ Steps
           1.1.1. [s1a1] Show a info toast: "deepest level"
               (unverified)
 
-0 of 3 actions carry a postcondition the engine can check.
-The rest are reported as unverified: the engine will run them but cannot confirm they had any effect.
+0 of 3 actions are checked after running.
+Those marked unverified run too, but Thirdkey can't tell whether they worked.

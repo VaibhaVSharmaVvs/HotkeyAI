@@ -5,7 +5,7 @@ namespace Thirdkey.Core.Catalog;
 /// <summary>How the builder should ask for a field's value.</summary>
 public enum FieldKind
 {
-    /// <summary>A logical application from <see cref="CatalogApps"/>.</summary>
+    /// <summary>A logical application from <see cref="CatalogApps"/>, or one the user picked.</summary>
     App,
 
     /// <summary>An absolute path to a folder.</summary>
@@ -66,14 +66,27 @@ public sealed record FieldDefinition(string Name, string Label, FieldKind Kind)
     /// <summary>The allowed values of a <see cref="FieldKind.Choice"/> field.</summary>
     public IReadOnlyList<ChoiceOption> Options { get; init; } = [];
 
+    /// <summary>
+    /// For a <see cref="FieldKind.Choice"/> field: each option's value is an app's name, so one that
+    /// is not installed can be flagged.
+    /// </summary>
+    public bool OptionsAreApps { get; init; }
+
     /// <summary>One line of help under the field, if it needs one.</summary>
     public string? Help { get; init; }
 
     /// <summary>
     /// For an <see cref="FieldKind.App"/> field: only apps whose process the engine can name are
-    /// usable, because the step targets the app's window or process rather than launching it.
+    /// usable, because the step targets the app's window or process rather than launching it. For a
+    /// <see cref="FieldKind.Bool"/> field: it can only be on for such an app.
     /// </summary>
     public bool NeedsProcess { get; init; }
+
+    /// <summary>
+    /// For an <see cref="FieldKind.App"/> field: the step hands the app a file or folder, which a
+    /// picked Store app cannot be given.
+    /// </summary>
+    public bool TakesPath { get; init; }
 }
 
 /// <summary>Which part of a compiled primitive a form field produced.</summary>
@@ -119,6 +132,12 @@ public sealed class CatalogEntry
 
     /// <summary>One line under the title.</summary>
     public required string Description { get; init; }
+
+    /// <summary>
+    /// Other words people use for this, for the picker's search. Not part of what it compiles to,
+    /// so changing them needs no new <see cref="Version"/>.
+    /// </summary>
+    public IReadOnlyList<string> Keywords { get; init; } = [];
 
     /// <summary>The form, in display order. Also the order params are written to the origin.</summary>
     public IReadOnlyList<FieldDefinition> Fields { get; init; } = [];

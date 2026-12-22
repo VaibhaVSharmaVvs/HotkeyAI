@@ -6,4 +6,4 @@ Steps
   1. [s1] Launch notepad
       (verified) the window with process "Notepad" exists within 10000 ms
 
-1 of 1 actions carry a postcondition the engine can check.
+1 of 1 action is checked after running.

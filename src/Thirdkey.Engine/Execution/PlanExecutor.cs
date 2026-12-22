@@ -90,7 +90,7 @@ public sealed partial class PlanExecutor(
 
         try
         {
-            await ExecuteAsync(automation.Actions, run, cancellationToken).ConfigureAwait(false);
+            await ExecuteAsync(automation.Actions, run, cancellationToken, topLevel: true).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -104,7 +104,7 @@ public sealed partial class PlanExecutor(
             // transcript.
             run.Stop(Describe(describeCancellation), null);
             Log(run, null, "abort", StepOutcome.Aborted, Verification.None,
-                "Run cancelled; held modifier keys released.");
+                RunFailure.Cancelled);
         }
 #pragma warning disable CA1031 // A plan must never take the agent down with it.
         catch (Exception ex)
@@ -164,16 +164,27 @@ public sealed partial class PlanExecutor(
     // ---------------------------------------------------------------------------------
 
     private async Task ExecuteAsync(
-        IReadOnlyList<HotkeyAction> actions, RunState run, CancellationToken cancellationToken)
+        IReadOnlyList<HotkeyAction> actions,
+        RunState run,
+        CancellationToken cancellationToken,
+        bool topLevel = false)
     {
-        foreach (var action in actions)
+        for (var index = 0; index < actions.Count; index++)
         {
+            var action = actions[index];
+
             if (run.StoppedBecause is not null)
             {
                 return;
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+
+            // Before the caps, so a run they stop still names the step it had reached.
+            if (topLevel)
+            {
+                run.AnnounceTopLevel(index);
+            }
 
             if (!CheckLimits(run, action))
             {
@@ -570,6 +581,8 @@ public sealed partial class PlanExecutor(
 
         public void Announce(string type, string? actionId) =>
             Safely(o => o.Starting(type, actionId));
+
+        public void AnnounceTopLevel(int index) => Safely(o => o.TopLevelStarting(index));
 
         public void Publish(LogEntry entry) => Safely(o => o.Finished(entry));
 

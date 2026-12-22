@@ -156,7 +156,7 @@ internal static class AgentCommands
             var verb = automation.Status == ApprovalStatus.New ? "NEW" : "CHANGED";
             Console.WriteLine($"{verb}: {automation.FileName}");
             Console.WriteLine();
-            Console.WriteLine(PlanRenderer.Explain(automation.Plan));
+            Console.WriteLine(PlanRenderer.Explain(automation.Plan, AgentStore.PickedApps));
 
             Console.Write("Approve this automation? [y/N] ");
             var answer = Console.ReadLine();

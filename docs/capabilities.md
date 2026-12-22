@@ -46,9 +46,9 @@ Start an application. Prefer 'app' over 'path': naming a logical application let
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `app` | `string` | one of | Logical application name resolved by the engine's app registry. Known values include: vscode, explorer, chrome, edge, firefox, terminal, powershell, notepad, spotify, slack, teams, discord, cursor, outlook, obsidian. If the app you need is absent, use 'path'. |
+| `app` | `string` | one of | Logical application name resolved by the engine's app registry. Known values include: vscode, explorer, chrome, edge, firefox, terminal, powershell, notepad, spotify, slack, teams, discord, cursor, outlook, obsidian. If the app you need is absent, use 'path'. Any other name was made by the app itself when the user picked an app on their own PC, and works only there: never invent one. |
 | `path` | `string` | one of | Absolute path to an executable. Must sit under one of the configured allowed roots — the policy validator rejects anything else. |
-| `argv` | list of `string` | no | Arguments as a list of separate strings, never one command line. Each element is passed as a single argument, so no quoting or escaping is needed and shell metacharacters have no special meaning. |
+| `argv` | list of `string` | no | Arguments as a list of separate strings, never one command line. Each element is passed as a single argument, so no quoting or escaping is needed and shell metacharacters have no special meaning. Arguments cannot be used to run a command: shells and script hosts, including powershell, accept none; terminal accepts only -d and a full folder path; explorer accepts one full path to a folder or document; other known apps accept files, folders, addresses and a short list of options. |
 | `workingDirectory` | `string` | no | Working directory for the new process. Defaults to the executable's own directory. |
 
 Supply exactly one of: `app`, `path`.
@@ -126,7 +126,7 @@ Block until a matching window exists. Use after launching an application, before
 
 ### `send_keys`
 
-Send one keyboard chord to whichever window currently has focus. Focus the target window first. This is a last resort: prefer launching with arguments, or send_appcommand for media keys, because synthetic input cannot reach windows running at a higher integrity level than this application and will silently do nothing there.
+Send one keyboard chord to whichever window currently has focus. Focus the target window first. This is a last resort: prefer launching with arguments, or send_appcommand for media keys, because synthetic input cannot reach windows running at a higher integrity level than this application and will silently do nothing there. Refused when a terminal is in front, except for chords that only switch or arrange windows, such as ALT+TAB.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -135,7 +135,7 @@ Send one keyboard chord to whichever window currently has focus. Focus the targe
 
 ### `type_text`
 
-Type literal text into the focused window. The application refuses to run this when the foreground window is a password field, a credential prompt, or a UAC dialog. Never put secrets in a plan — plans are stored as plain JSON on disk.
+Type literal text into the focused window. The application refuses to run this when the foreground window is a password field, a credential prompt, a UAC dialog, or a terminal. Never put secrets in a plan — plans are stored as plain JSON on disk.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

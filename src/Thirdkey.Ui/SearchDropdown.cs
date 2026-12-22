@@ -15,13 +15,15 @@ namespace Thirdkey.Ui;
 /// <param name="Group">The heading it sits under when nothing is typed, or null.</param>
 /// <param name="Note">A short note beside the title, such as "Not found on this PC", or null.</param>
 /// <param name="NoteInk">The note's colour.</param>
+/// <param name="Keywords">Other words it is found by. Never shown.</param>
 internal sealed record DropdownItem(
     string Value,
     string Title,
     string? Description = null,
     string? Group = null,
     string? Note = null,
-    Brush? NoteInk = null);
+    Brush? NoteInk = null,
+    IReadOnlyList<string>? Keywords = null);
 
 /// <summary>
 /// A field that looks like an input and opens a searchable list: the builder's action, app and
@@ -29,15 +31,15 @@ internal sealed record DropdownItem(
 /// </summary>
 /// <remarks>
 /// A <see cref="Popup"/>, not an overlay window: an overlay takes the foreground from the
-/// dashboard, and this is a part of the dashboard. Ranking is <see cref="FuzzyMatcher"/>'s, over
-/// title and description; this class only draws the result and handles the keys, the same split
+/// dashboard, and this is a part of the dashboard. Ranking is <see cref="WordSearch"/>'s; this
+/// class only draws the result and handles the keys, the same split
 /// as <see cref="PickerWindow"/>.
 /// </remarks>
 internal sealed class SearchDropdown : Border
 {
     private const double RowsHeight = 9 * 40;
 
-    private readonly IReadOnlyList<DropdownItem> items;
+    private IReadOnlyList<DropdownItem> items;
     private readonly bool searchable;
     private readonly string noun;
     private readonly string placeholder;
@@ -54,6 +56,7 @@ internal sealed class SearchDropdown : Border
     private readonly List<DropdownItem?> rows = [];
 
     private string? selected;
+    private string? busy;
 
     /// <summary>Create a dropdown.</summary>
     /// <param name="items">The options, in display order.</param>
@@ -61,16 +64,16 @@ internal sealed class SearchDropdown : Border
     /// <param name="searchable">Whether the popup has a search box.</param>
     /// <param name="searchPlaceholder">The search box's hint.</param>
     /// <param name="noun">Plural for the count, such as "actions".</param>
-    /// <param name="onDescribe">
-    /// When given, "No match" offers "Try another word, or describe it with AI." as a link to this.
-    /// </param>
+    /// <param name="footerText">A link under the list, such as "Browse for an app…", or null.</param>
+    /// <param name="onFooter">What the link does. The popup closes first.</param>
     internal SearchDropdown(
         IReadOnlyList<DropdownItem> items,
         string placeholder,
         bool searchable,
         string searchPlaceholder,
         string noun,
-        Action? onDescribe = null)
+        string? footerText = null,
+        Action? onFooter = null)
     {
         this.items = items;
         this.searchable = searchable;
@@ -125,7 +128,8 @@ internal sealed class SearchDropdown : Border
             // list takes focus itself so the keys still have somewhere to go.
             Focusable = !searchable,
             ItemContainerStyle = RowStyle(),
-            MaxHeight = RowsHeight,
+            // One row fewer when there is a link below, so that the popup stays the same height.
+            MaxHeight = footerText is null ? RowsHeight : RowsHeight - 40,
             Margin = new Thickness(0, searchable ? 0 : 6, 0, 4),
         };
 
@@ -142,17 +146,6 @@ internal sealed class SearchDropdown : Border
 
         noMatch = new StackPanel { Margin = new Thickness(14, 6, 14, 8), Visibility = Visibility.Collapsed };
         noMatch.Children.Add(noMatchText);
-
-        if (onDescribe is not null)
-        {
-            noMatch.Children.Add(Fluent.LinkButton(
-                "Try another word, or describe it with AI.",
-                () =>
-                {
-                    popup!.IsOpen = false;
-                    onDescribe();
-                }));
-        }
 
         count = new TextBlock
         {
@@ -180,6 +173,22 @@ internal sealed class SearchDropdown : Border
         stack.Children.Add(new Border { Height = 1, Background = Palette.Edge });
         stack.Children.Add(list);
         stack.Children.Add(noMatch);
+
+        if (footerText is not null && onFooter is not null)
+        {
+            var link = Fluent.LinkButton(
+                footerText,
+                () =>
+                {
+                    popup!.IsOpen = false;
+                    onFooter();
+                });
+
+            link.Margin = new Thickness(14, 4, 14, 10);
+            link.HorizontalAlignment = HorizontalAlignment.Left;
+            stack.Children.Add(link);
+        }
+
         stack.Children.Add(new Border { Height = 1, Background = Palette.Edge });
         stack.Children.Add(footer);
 
@@ -219,6 +228,9 @@ internal sealed class SearchDropdown : Border
 
     /// <summary>Raised when the user picks an option. Not raised for <see cref="SelectedValue"/> writes.</summary>
     internal event Action<DropdownItem>? Chosen;
+
+    /// <summary>Raised each time the popup opens.</summary>
+    internal event Action? Opened;
 
     /// <summary>Raised whenever the popup closes, chosen or not. Marks the field as visited.</summary>
     internal event Action? Closed;
@@ -279,6 +291,7 @@ internal sealed class SearchDropdown : Border
         }
 
         popup.IsOpen = true;
+        Opened?.Invoke();
 
         // After the popup has a window to hold focus.
         Dispatcher.BeginInvoke(
@@ -296,6 +309,25 @@ internal sealed class SearchDropdown : Border
                 }
             }),
             System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    /// <summary>
+    /// Replace the options, keeping what is typed, chosen and highlighted.
+    /// </summary>
+    /// <param name="options">The new options, in display order.</param>
+    /// <param name="stillLooking">Shown in place of the count while more may come, or null.</param>
+    internal void SetItems(IReadOnlyList<DropdownItem> options, string? stillLooking)
+    {
+        items = options;
+        busy = stillLooking;
+        SelectedValue = selected;
+
+        if (popup.IsOpen)
+        {
+            Fill(list.SelectedIndex >= 0 && list.SelectedIndex < rows.Count
+                ? rows[list.SelectedIndex]?.Value
+                : null);
+        }
     }
 
     private void Toggle()
@@ -435,6 +467,15 @@ internal sealed class SearchDropdown : Border
         }
     }
 
+    /// <summary>Choose the option with this value, as if the user had clicked it.</summary>
+    internal void Choose(string value)
+    {
+        if (items.FirstOrDefault(i => string.Equals(i.Value, value, StringComparison.Ordinal)) is { } item)
+        {
+            Choose(item);
+        }
+    }
+
     private void Choose(DropdownItem item)
     {
         SelectedValue = item.Value;
@@ -442,7 +483,7 @@ internal sealed class SearchDropdown : Border
         Chosen?.Invoke(item);
     }
 
-    private void Fill()
+    private void Fill(string? highlighted = null)
     {
         list.Items.Clear();
         rows.Clear();
@@ -466,24 +507,25 @@ internal sealed class SearchDropdown : Border
         }
         else
         {
-            // Title and description, ranked by Core. Positions past the title belong to the
-            // description, offset by the separating space.
-            var candidates = items.Select(i => $"{i.Title} {i.Description}").ToList();
+            var candidates = items.Select(i => new WordSearchItem(i.Title, i.Description, i.Keywords)).ToList();
 
-            foreach (var (index, result) in FuzzyMatcher.Rank(candidates, text))
+            foreach (var (index, positions) in WordSearch.Rank(candidates, text))
             {
-                AddRow(items[index], result.Positions, showGroup: true);
+                AddRow(items[index], positions, showGroup: true);
             }
         }
 
         var found = rows.Count(r => r is not null);
         noMatch.Visibility = found == 0 ? Visibility.Visible : Visibility.Collapsed;
         noMatchText.Text = $"No {Singular} matches “{text}”.";
-        count.Text = $"{found} {noun}";
+        count.Text = busy ?? $"{found} {noun}";
 
         var first = rows.FindIndex(r => r is not null);
         var current = rows.FindIndex(r => r is not null && string.Equals(r.Value, selected, StringComparison.Ordinal));
-        var pick = text.Length == 0 && current >= 0 ? current : first;
+        var kept = highlighted is null
+            ? -1
+            : rows.FindIndex(r => r is not null && string.Equals(r.Value, highlighted, StringComparison.Ordinal));
+        var pick = kept >= 0 ? kept : text.Length == 0 && current >= 0 ? current : first;
 
         if (pick >= 0)
         {
@@ -516,14 +558,11 @@ internal sealed class SearchDropdown : Border
 
     private void AddRow(DropdownItem item, IReadOnlyList<int> positions, bool showGroup)
     {
-        var titleLength = item.Title.Length;
-
         var top = new Grid();
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var title = Fluent.Highlighted(
-            item.Title, [.. positions.Where(p => p < titleLength)], Palette.Text, 13);
+        var title = Fluent.Highlighted(item.Title, positions, Palette.Text, 13);
         top.Children.Add(title);
 
         var right = item.Note ?? (showGroup ? item.Group : null);
@@ -548,11 +587,7 @@ internal sealed class SearchDropdown : Border
 
         if (item.Description is { Length: > 0 } description)
         {
-            stack.Children.Add(Fluent.Highlighted(
-                description,
-                [.. positions.Where(p => p > titleLength).Select(p => p - titleLength - 1)],
-                Palette.Muted,
-                11.5));
+            stack.Children.Add(Fluent.Highlighted(description, [], Palette.Muted, 11.5));
         }
 
         var row = new ListBoxItem { Content = stack, Focusable = false };

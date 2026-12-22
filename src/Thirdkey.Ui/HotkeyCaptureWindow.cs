@@ -21,6 +21,7 @@ internal sealed class HotkeyCaptureWindow : Window
     private readonly string fileName;
     private readonly Border chordHost;
     private readonly TextBlock verdict;
+    private readonly StackPanel suggestion = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Button save;
 
     private IReadOnlyList<KeyName>? captured;
@@ -78,13 +79,14 @@ internal sealed class HotkeyCaptureWindow : Window
         };
 
         layout.Children.Add(verdict);
+        layout.Children.Add(suggestion);
 
         layout.Children.Add(new TextBlock
         {
             // Said plainly rather than buried, because it is the one thing this window cannot
             // find out. See the availability caveat in the Phase 0 notes.
-            Text = "A combination held by a low-level keyboard hook — some AutoHotkey scripts, "
-                 + "push-to-talk — looks free here and then never fires.",
+            Text = "If the hotkey does nothing after you save, another app is already using these "
+                 + "keys. Choose different ones.",
             Foreground = Palette.Muted,
             FontSize = Fluent.Type.Caption,
             TextWrapping = TextWrapping.Wrap,
@@ -163,17 +165,39 @@ internal sealed class HotkeyCaptureWindow : Window
             ShowChord(Describe(Held()));
             verdict.Text = "Now press a key.";
             verdict.Foreground = Palette.Muted;
+            suggestion.Children.Clear();
             save.IsEnabled = false;
             return;
         }
 
+        Check(chord);
+    }
+
+    private void Check(IReadOnlyList<KeyName> chord)
+    {
         captured = chord;
         ShowChord(Describe(chord));
 
         var availability = host.CheckHotkey(fileName, chord);
         verdict.Text = availability.Message;
-        verdict.Foreground = availability.CanBind ? Palette.Muted : Palette.Danger;
+        verdict.Foreground = availability switch
+        {
+            { CanBind: false } => Palette.Danger,
+            { IsWarning: true } => Palette.Warning,
+            _ => Palette.Muted,
+        };
         save.IsEnabled = availability.CanBind;
+
+        suggestion.Children.Clear();
+
+        if (availability.Suggestion is { } free)
+        {
+            var use = Fluent.LinkButton($"Use {Describe(free)}", () => Check(free));
+
+            // Like the other buttons here: focus must stay where the keys are being caught.
+            use.Focusable = false;
+            suggestion.Children.Add(use);
+        }
     }
 
     private void Commit()

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Thirdkey.Core.Dsl;
+using Thirdkey.Core.Policy;
 
 namespace Thirdkey.Core;
 
@@ -26,7 +27,12 @@ public static class PlanRenderer
     private const string Unverified = "unverified";
 
     /// <summary>Render a full plan.</summary>
-    public static string Explain(Automation automation)
+    /// <param name="automation">The plan.</param>
+    /// <param name="apps">
+    /// The apps picked on this PC, so that a step opening one shows its name and location. Pass it
+    /// wherever a person is about to approve something.
+    /// </param>
+    public static string Explain(Automation automation, IPickedApps? apps = null)
     {
         ArgumentNullException.ThrowIfNull(automation);
 
@@ -49,7 +55,7 @@ public static class PlanRenderer
 
         text.AppendLine();
         text.AppendLine("Steps");
-        RenderSteps(automation.Actions, text, depth: 0, prefix: "");
+        RenderSteps(automation.Actions, text, depth: 0, prefix: "", apps);
 
         var all = Flatten(automation.Actions).ToList();
         var verifiable = all.OfType<VerifiableAction>().ToList();
@@ -57,20 +63,19 @@ public static class PlanRenderer
 
         text.AppendLine();
         text.AppendLine(CultureInfo.InvariantCulture,
-            $"{verified} of {all.Count} actions carry a postcondition the engine can check.");
+            $"{verified} of {all.Count} {(all.Count == 1 ? "action" : "actions")} {(verified == 1 || all.Count == 1 ? "is" : "are")} checked after running.");
 
         if (verified < verifiable.Count)
         {
             text.AppendLine(
-                "The rest are reported as unverified: the engine will run them but cannot "
-                + "confirm they had any effect.");
+                "Those marked unverified run too, but Thirdkey can't tell whether they worked.");
         }
 
         return text.ToString();
     }
 
     private static void RenderSteps(
-        IReadOnlyList<HotkeyAction> actions, StringBuilder text, int depth, string prefix)
+        IReadOnlyList<HotkeyAction> actions, StringBuilder text, int depth, string prefix, IPickedApps? apps)
     {
         var indent = new string(' ', 2 + (depth * 4));
 
@@ -83,7 +88,7 @@ public static class PlanRenderer
 
             var id = string.IsNullOrEmpty(action.Id) ? "" : $" [{action.Id}]";
             text.AppendLine(CultureInfo.InvariantCulture,
-                $"{indent}{number}.{id} {DescribeAction(action)}");
+                $"{indent}{number}.{id} {DescribeAction(action, apps)}");
 
             // Before the comment and the postcondition, because it is the part of the step the
             // approver most needs to read.
@@ -116,22 +121,28 @@ public static class PlanRenderer
             {
                 case IfAction branch:
                     text.AppendLine(CultureInfo.InvariantCulture, $"{indent}    then:");
-                    RenderSteps(branch.Then, text, depth + 1, number);
+                    RenderSteps(branch.Then, text, depth + 1, number, apps);
 
                     if (branch.Else.Count > 0)
                     {
                         text.AppendLine(CultureInfo.InvariantCulture, $"{indent}    otherwise:");
-                        RenderSteps(branch.Else, text, depth + 1, number + "e");
+                        RenderSteps(branch.Else, text, depth + 1, number + "e", apps);
                     }
 
                     break;
 
                 case ForEachAction loop:
-                    RenderSteps(loop.Body, text, depth + 1, number);
+                    RenderSteps(loop.Body, text, depth + 1, number, apps);
                     break;
             }
         }
     }
+
+    /// <summary>The app a step opens. A picked one shows what will actually be started.</summary>
+    private static string? AppOf(LaunchProcessAction action, IPickedApps? apps) =>
+        apps?.Find(action.App) is { } picked
+            ? $"{picked.DisplayName} ({picked.Location})"
+            : action.App ?? action.Path;
 
     /// <summary>One-line description of a single action.</summary>
     /// <exception cref="NotSupportedException">
@@ -139,10 +150,10 @@ public static class PlanRenderer
     /// the schema conformance test guarantees the type set, so a gap here means a primitive
     /// was added without teaching the renderer about it.
     /// </exception>
-    public static string DescribeAction(HotkeyAction action) => action switch
+    public static string DescribeAction(HotkeyAction action, IPickedApps? apps = null) => action switch
     {
         LaunchProcessAction a =>
-            $"Launch {a.App ?? a.Path}"
+            $"Launch {AppOf(a, apps)}"
             + (a.Argv.Count > 0 ? $" with {string.Join(" ", a.Argv)}" : ""),
 
         TerminateProcessAction a =>

@@ -78,11 +78,13 @@ internal static class Fluent
     internal const string Info = "\uE946";          // Info
     internal const string Error = "\uE783";         // ErrorBadge
     internal const string Setting = "\uE713";       // Setting
+    internal const string Help = "\uE897";          // Help
     internal const string Edit = "\uE70F";          // Edit
     internal const string Up = "\uE74A";            // Up
     internal const string Down = "\uE74B";          // Down
     internal const string Gripper = "\uE784";       // GripperBarVertical
     internal const string Code = "\uE943";          // Code
+    internal const string Delete = "\uE74D";        // Delete (the bin)
     internal const string Remove = "\uE738";        // Remove (minus)
     internal const string More = "\uE712";          // More (the horizontal ellipsis)
     internal const string Power = "\uE7E8";         // PowerButton
@@ -1375,7 +1377,25 @@ internal static class Fluent
         };
 
         Chrome(window, mica);
+        CloseOnEscape(window);
         return window;
+    }
+
+    /// <summary>
+    /// Esc closes the window, unless something inside it used the key first, such as an open list.
+    /// </summary>
+    internal static void CloseOnEscape(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+
+        window.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape && System.Windows.Input.Keyboard.Modifiers == ModifierKeys.None)
+            {
+                e.Handled = true;
+                window.Close();
+            }
+        };
     }
 
     /// <summary>
@@ -1610,6 +1630,33 @@ internal static class Fluent
         Margin = new Thickness(0, 0, 0, 2),
     };
 
+    /// <summary>Steps in words, numbered, one per line, scrolling when there are many.</summary>
+    internal static ScrollViewer StepList(IReadOnlyList<string> steps, double maxHeight = 260)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+
+        var lines = new StackPanel();
+
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var line = Body($"{i + 1}. {steps[i]}");
+            line.Margin = new Thickness(0, 0, 0, 4);
+            lines.Children.Add(line);
+        }
+
+        var scroller = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            MaxHeight = maxHeight,
+            Margin = new Thickness(0, 12, 0, 12),
+            Content = lines,
+        };
+
+        scroller.Resources.Add(typeof(ScrollBar), SlimScrollBar());
+        return scroller;
+    }
+
     /// <summary>
     /// A block of plan or transcript text, in a card, scrolling on its own.
     /// </summary>
@@ -1622,7 +1669,9 @@ internal static class Fluent
         var scroller = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+
+            // Off, or the text is given endless width and never wraps.
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             MinHeight = minHeight,
             Content = new TextBlock
             {

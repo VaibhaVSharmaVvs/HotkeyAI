@@ -1,10 +1,10 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Thirdkey.Core;
-using Thirdkey.Core.Authoring;
 using Thirdkey.Core.Catalog;
 using Thirdkey.Core.Dsl;
 using Thirdkey.Core.Json;
@@ -25,15 +25,15 @@ namespace Thirdkey.Agent;
 /// no chord for it would be worse than no dashboard, because the user would stop believing the
 /// one screen that is supposed to tell them the truth.
 /// </remarks>
-internal sealed class DashboardHost(
+internal sealed partial class DashboardHost(
     AutomationStore store,
     PolicyOptions policy,
     Action rebind,
     Func<IReadOnlyList<KeyName>, RegistrationResult> probe,
     Func<IDisposable> suspendHotkeys,
-    IReadOnlyDictionary<string, RunRecord> lastRuns,
+    LastRuns lastRuns,
     IVersionStore versions,
-    AutomationRunner runner,
+    DraftTestGate drafts,
     AppResolver apps,
     ISettingsStorage settings) : IDashboardHost
 {
@@ -48,16 +48,16 @@ internal sealed class DashboardHost(
 
         if (!automation.Validation.IsValid || automation.Plan is null)
         {
-            return "This plan does not validate, so there is nothing safe to run.";
+            return "Something in it needs fixing before it can run.";
         }
 
         // Approval, but deliberately not the enabled switch. See WhyNotTestable on the interface.
         if (automation.Status != ApprovalStatus.Approved)
         {
-            return "Review and approve it first — a test run is a real run.";
+            return "Review and approve it first. A test run is a real run.";
         }
 
-        return runner.IsBusy ? "Another automation is still running." : null;
+        return drafts.WhyNotNow();
     }
 
     /// <summary>
@@ -86,8 +86,14 @@ internal sealed class DashboardHost(
                 false, 0, $"{fileName} is no longer in the automations folder.", "");
         }
 
-        var attempt = await runner
-            .RunAsync(fileName, plan, "test run", new Relay(steps), cancellationToken)
+        var reporter = new StepReporter(
+            plan,
+            policy,
+            (_, summary) => steps.Report(new RunStep(Now(), summary, StepMood.Running)),
+            step => steps.Report(Line(step)));
+
+        var (attempt, run) = await lastRuns
+            .RunAsync(fileName, plan, "test run", reporter, cancellationToken)
             .ConfigureAwait(false);
 
         if (attempt.Refusal is { } why)
@@ -95,65 +101,43 @@ internal sealed class DashboardHost(
             return new TestRunResult(false, 0, why, "");
         }
 
-        if (attempt.Record is not { } record)
-        {
-            return new TestRunResult(
-                false, 0, "The engine failed unexpectedly. The log has the details.", "");
-        }
+        reporter.Complete(run?.Stopped ?? false);
 
-        return new TestRunResult(
-            record.Succeeded,
-            record.Unverified,
-            record.Succeeded ? null : "The run did not finish. See the steps above.",
-            record.Transcript);
+        return run is null
+            ? new TestRunResult(false, 0, "It stopped unexpectedly. The log has the details.", "")
+            : new TestRunResult(
+                run.Succeeded,
+                run.Unverified,
+                run.Succeeded ? null
+                : run.Stopped ? "Stopped."
+                : run.Problem ?? "It stopped before it finished.",
+                run.Transcript);
     }
 
     /// <summary>
-    /// Turns engine log entries into something the window can paint.
+    /// One finished step, as the window shows it.
     /// </summary>
     /// <remarks>
-    /// The translation lives here rather than in the window, so <c>Thirdkey.Ui</c> keeps knowing
-    /// nothing about the engine. It is also the only place the distinction between "succeeded" and
-    /// "verified" is turned into a colour, which is the distinction most worth not fumbling: an
-    /// action that ran unverified must never be painted the same green as one that was checked.
+    /// The only place "it ran" and "it was checked" become a colour: a step that ran unchecked must
+    /// never be the same green as one that was checked.
     /// </remarks>
-    private sealed class Relay(IProgress<RunStep> steps) : IRunObserver
+    private static RunStep Line(StepReport step)
     {
-        public void Starting(string actionType, string? actionId) =>
-            steps.Report(new RunStep(
-                Now(),
-                actionId is { Length: > 0 } id ? $"{actionType} [{id}]" : actionType,
-                StepMood.Running));
-
-        public void Finished(LogEntry entry)
+        var (said, mood) = step.End switch
         {
-            ArgumentNullException.ThrowIfNull(entry);
+            StepEnd.Checked => ("Done, and checked.", StepMood.Verified),
+            StepEnd.PartlyChecked => ("Done. Part of it was checked.", StepMood.Unverified),
+            StepEnd.NotChecked => ("Done, but it can't be checked.", StepMood.Unverified),
+            StepEnd.SkippedFailure => ($"Didn't work, so it was skipped. {step.Reason}", StepMood.Failed),
+            StepEnd.Failed => ($"Didn't work. {step.Reason}", StepMood.Failed),
+            StepEnd.Stopped => ("Stopped here.", StepMood.Idle),
+            _ => ("Done.", StepMood.Unverified),
+        };
 
-            var mood = entry.Outcome switch
-            {
-                StepOutcome.Failed => StepMood.Failed,
-                StepOutcome.Aborted => StepMood.Failed,
-                StepOutcome.Skipped => StepMood.Idle,
-                _ => entry.Verification == Verification.Passed
-                    ? StepMood.Verified
-                    : StepMood.Unverified,
-            };
-
-            // The entry's own ToString is what the log file and the repair prompt hold, minus the
-            // leading timestamp the window renders in its own column. Rendering it any other way
-            // here would mean the user reads one wording live and a different one in the log.
-            var text = entry.ToString();
-            var space = text.IndexOf(' ', StringComparison.Ordinal);
-
-            steps.Report(new RunStep(
-                entry.At.ToString("HH:mm:ss", CultureInfo.InvariantCulture),
-                space > 0 ? text[(space + 1)..] : text,
-                mood));
-        }
-
-        private static string Now() =>
-            DateTimeOffset.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        return new RunStep(Now(), $"Step {step.Index + 1}: {step.Summary}", mood, said);
     }
+
+    private static string Now() => DateTimeOffset.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
 
     public IReadOnlyList<PlanVersionInfo> History(string fileName)
     {
@@ -162,9 +146,13 @@ internal sealed class DashboardHost(
 
         var history = new List<PlanVersionInfo>();
         var markedCurrent = false;
+        var kept = versions.History(fileName);
+        var texts = kept.Select(v => versions.Read(fileName, v.Id)).ToList();
 
-        foreach (var v in versions.History(fileName))
+        for (var i = 0; i < kept.Count; i++)
         {
+            var v = kept[i];
+
             // Only the newest match is labelled as current. Reverting a plan leaves two snapshots
             // holding identical content, and marking both would offer two answers to "which one
             // is on disk" while making neither restorable.
@@ -177,12 +165,19 @@ internal sealed class DashboardHost(
             history.Add(new PlanVersionInfo(
                 v.Id,
                 v.When,
-                $"{v.When.ToString("d MMM HH:mm", CultureInfo.InvariantCulture)}  ·  {v.Lines} lines",
-                isCurrent));
+                v.When.ToString("d MMM HH:mm", CultureInfo.InvariantCulture),
+                isCurrent,
+                i + 1 < kept.Count && texts[i] is { } now && texts[i + 1] is { } before
+                    ? DescribeChanges(before, now)
+                    : null,
+                IsFirst: i == kept.Count - 1));
         }
 
         return history;
     }
+
+    public IReadOnlyList<string>? DescribeChanges(string before, string after) =>
+        PlanChanges.Describe(before, after, policy);
 
     public string? ReadVersion(string fileName, string versionId) =>
         versions.Read(fileName, versionId);
@@ -285,40 +280,25 @@ internal sealed class DashboardHost(
             .FirstOrDefault(a =>
                 string.Equals(a.FileName, fileName, StringComparison.OrdinalIgnoreCase));
 
-    public RunRecord? LastRun(string fileName) => lastRuns.GetValueOrDefault(fileName);
-
-    /// <summary>
-    /// Assemble everything needed to get an automation fixed.
-    /// </summary>
-    /// <remarks>
-    /// The whole value of this is that the user does not have to gather any of it. They know what
-    /// they expected; they do not have the plan's JSON to hand, cannot recall which step failed,
-    /// and would never think to mention that three actions ran unverified — which is frequently
-    /// the actual fault.
-    /// </remarks>
-    public string BuildRepairPrompt(string fileName, string complaint)
+    public RunReport? LastRun(string fileName)
     {
-        var automation = store.Load(AgentPaths.Automations)
-            .FirstOrDefault(a =>
-                string.Equals(a.FileName, fileName, StringComparison.OrdinalIgnoreCase));
-
-        if (automation is null)
+        if (lastRuns.Find(fileName) is not { } run)
         {
-            return $"{fileName} is no longer in the automations folder.";
+            return null;
         }
 
-        string json;
+        var plan = Find(fileName)?.Plan;
 
-        try
-        {
-            json = File.ReadAllText(automation.Path);
-        }
-        catch (IOException ex)
-        {
-            return $"Could not read {fileName}: {ex.Message}";
-        }
-
-        return RepairPrompt.For(fileName, json, LastRun(fileName)?.Transcript, complaint ?? "");
+        return new RunReport(
+            Ago(run.When),
+            run.Succeeded,
+            run.Stopped,
+            run.Problem,
+            run.FailedStep,
+            run.SkippedSteps,
+            plan is null ? [] : [.. (StepLocator.Steps(plan, policy) ?? []).Select(Show)],
+            plan is null || LastRuns.StepsKey(plan) != run.Steps,
+            run.Transcript);
     }
 
     public IDisposable SuspendHotkeys() => suspendHotkeys();
@@ -348,8 +328,10 @@ internal sealed class DashboardHost(
             a.IsEnabled,
             a.IsRunnable,
             a.Status != ApprovalStatus.Approved && a.Validation.IsValid && a.Plan is not null,
-            a.Plan is { } p ? PlanRenderer.Explain(p) : Problems(a),
-            Describe(LastRun(a.FileName)),
+            a.Plan is { } p ? PlanRenderer.Explain(p, policy.PickedApps) : Problems(a),
+            a.Plan is { } s ? PlanSummary.Steps(s, policy) : [],
+            a.Plan is { } o ? PlanSummary.OneLine(o, policy) : "",
+            Describe(lastRuns.Find(a.FileName)),
             a.Health switch
             {
                 AutomationHealth.Works => HealthState.Works,
@@ -357,8 +339,40 @@ internal sealed class DashboardHost(
                 _ => HealthState.Untested,
             },
             a.HealthNote,
-            a.Validation.IsValid && a.Plan is not null && a.Status == ApprovalStatus.Approved)),
+            a.Validation.IsValid && a.Plan is not null && a.Status == ApprovalStatus.Approved,
+            lastRuns.Find(a.FileName)?.Problem,
+            a.Plan is { } t ? TakesOver(t.Trigger.Keys) : null)),
     ];
+
+    public DeleteResult Delete(string fileName)
+    {
+        if (store.Delete(AgentPaths.Automations, fileName, out var deleted) is { } problem)
+        {
+            AgentLog.Line(problem);
+            rebind();
+            return new DeleteResult(problem, null);
+        }
+
+        // Kept by file name like the rest, so it would show up on the next one saved under it.
+        var lastRun = lastRuns.Forget(fileName);
+
+        AgentLog.Line($"Deleted {fileName}.");
+        rebind();
+
+        return new DeleteResult(null, () =>
+        {
+            var refusal = store.Undelete(deleted!);
+
+            if (refusal is null && lastRun is not null)
+            {
+                lastRuns.Restore(fileName, lastRun);
+            }
+
+            AgentLog.Line(refusal ?? $"Put {fileName} back.");
+            rebind();
+            return refusal;
+        });
+    }
 
     public void SetHealth(string fileName, HealthState state, string? note)
     {
@@ -412,9 +426,6 @@ internal sealed class DashboardHost(
 
     public void OpenLog() => Shell.Open(AgentLog.Path);
 
-    public string BuildAuthoringPrompt(string description, string? hotkey) =>
-        AuthoringPrompt.For(description ?? "", hotkey);
-
     public IReadOnlyList<string> ValidatePlan(string json)
     {
         if (string.IsNullOrWhiteSpace(json))
@@ -423,7 +434,7 @@ internal sealed class DashboardHost(
         }
 
         var result = PlanValidator.Validate(json, policy);
-        return result.IsValid ? [] : [.. result.Errors.Select(e => e.ToString())];
+        return result.IsValid ? [] : [.. result.Errors.Select(e => e.ToPlainText())];
     }
 
     public string ExplainPlan(string json)
@@ -438,7 +449,7 @@ internal sealed class DashboardHost(
         try
         {
             var plan = JsonSerializer.Deserialize<Automation>(json, DslJson.Options);
-            return plan is null ? "The plan could not be read." : PlanRenderer.Explain(plan);
+            return plan is null ? "The plan could not be read." : PlanRenderer.Explain(plan, policy.PickedApps);
         }
         catch (JsonException ex)
         {
@@ -504,6 +515,43 @@ internal sealed class DashboardHost(
 
 
     public HotkeyAvailability CheckHotkey(string fileName, IReadOnlyList<KeyName> keys)
+    {
+        var availability = CheckBinding(fileName, keys);
+
+        if (!availability.CanBind || TakesOver(keys) is not { } warning)
+        {
+            return availability;
+        }
+
+        // Still bindable: it is the person's keyboard. They only have to know first.
+        var free = CommonShortcuts.Alternatives(keys)
+            .FirstOrDefault(c => CheckBinding(fileName, c).CanBind);
+
+        return new HotkeyAvailability(
+            true,
+            free is null
+                ? warning
+                : $"{warning} {PlanRenderer.DescribeTrigger(new Trigger { Keys = free })} is free.",
+            IsWarning: true,
+            free);
+    }
+
+    /// <summary>What a hotkey on these keys takes from other apps, or null if nothing common.</summary>
+    private static string? TakesOver(IReadOnlyList<KeyName> keys)
+    {
+        if (CommonShortcuts.NormalUse(keys) is not { } use)
+        {
+            return null;
+        }
+
+        var chord = PlanRenderer.DescribeTrigger(new Trigger { Keys = HotkeyChord.Normalise(keys) });
+
+        return $"Most apps use {chord} for {use}. While this hotkey is on, {chord} won't do that "
+            + "in any app.";
+    }
+
+    /// <summary>Whether a chord could be bound, with no opinion on whether it should be.</summary>
+    private HotkeyAvailability CheckBinding(string fileName, IReadOnlyList<KeyName> keys)
     {
         ArgumentNullException.ThrowIfNull(keys);
 
@@ -682,10 +730,17 @@ internal sealed class DashboardHost(
                                 KindOf(f.Kind),
                                 f.Required,
                                 f.Default,
-                                [.. f.Options.Select(o => new BuilderChoice(o.Value, o.Label))],
+                                [
+                                    .. f.Options.Select(o => new BuilderChoice(
+                                        o.Value,
+                                        o.Label,
+                                        !f.OptionsAreApps || apps.Resolve(o.Value) is not null)),
+                                ],
                                 f.Help,
-                                f.NeedsProcess)),
-                        ])),
+                                f.NeedsProcess,
+                                f.TakesPath)),
+                        ],
+                        e.Keywords)),
                 ])),
     ];
 
@@ -710,6 +765,101 @@ internal sealed class DashboardHost(
             .OrderBy(a => a.DisplayName, StringComparer.OrdinalIgnoreCase)
             .Select(a => new BuilderApp(
                 a.Name, a.DisplayName, apps.Resolve(a.Name) is not null, a.ProcessName is not null)),
+        .. AgentStore.PickedApps.All
+            .OrderBy(a => a.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .Select(a => Offer(a, AppFinder.IsInstalled(a))),
+    ];
+
+    /// <summary>
+    /// Apps seen in this session but not on the list yet. The builder can preview a step that uses
+    /// one, and the user can test that draft. Nothing else can run it until <see cref="SaveDraft"/> puts
+    /// it on the list.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, PickedApp> offered = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The policy for drafts only. Files from the folder or a paste use the real one.</summary>
+    private PolicyOptions DraftPolicy => policy with { PickedApps = new WithOffered(policy.PickedApps, offered) };
+
+    private sealed class WithOffered(
+        IPickedApps saved, ConcurrentDictionary<string, PickedApp> offered) : IPickedApps
+    {
+        public PickedApp? Find(string? name) =>
+            name is null ? null : saved.Find(name) ?? offered.GetValueOrDefault(name);
+    }
+
+    public async Task<IReadOnlyList<BuilderApp>> FindAppsAsync()
+    {
+        var found = await Task.Run(() => AppFinder.Find(AgentLog.Line)).ConfigureAwait(false);
+        var offers = new List<BuilderApp>();
+
+        foreach (var app in found)
+        {
+            var (known, repeats) = apps.CompareToKnown(app);
+
+            if (!repeats)
+            {
+                offered[app.Name] = app;
+                offers.Add(Offer(app, isInstalled: true) with { Replaces = known });
+            }
+        }
+
+        return offers;
+    }
+
+    public BrowsedApp AddBrowsedApp(string path)
+    {
+        var (app, refusal) = AppFinder.FromFile(path);
+
+        if (app is null)
+        {
+            return new BrowsedApp(null, refusal);
+        }
+
+        // The same program may already be in the list under its Start menu name. Use that entry
+        // rather than add a second one.
+        if (apps.CompareToKnown(app) is { Repeats: true, Known: { } known }
+            && BuilderApps().FirstOrDefault(a => a.Name == known) is { } wellKnown)
+        {
+            return new BrowsedApp(wellKnown, null);
+        }
+
+        if (AgentStore.PickedApps.All.Concat(offered.Values).FirstOrDefault(app.IsSameProgramAs) is { } same)
+        {
+            return new BrowsedApp(Offer(same, isInstalled: true), null);
+        }
+
+        offered[app.Name] = app;
+        return new BrowsedApp(Offer(app, isInstalled: true), null);
+    }
+
+    private static BuilderApp Offer(PickedApp app, bool isInstalled) =>
+        new(
+            app.Name,
+            app.DisplayName,
+            isInstalled,
+            app.ProcessName is not null,
+            app.Location,
+            app.Kind == PickedAppKind.Desktop);
+
+    /// <summary>
+    /// Put the apps this draft's form steps open on this PC's list. Null, or why that failed.
+    /// </summary>
+    private string? KeepPickedApps(BuilderDraft draft) => AgentStore.PickedApps.Add(NewlyPicked(draft));
+
+    /// <summary>Apps picked in this session that this draft's form steps open.</summary>
+    /// <remarks>
+    /// Form steps only. An app named in an advanced step's JSON was typed or pasted, not picked.
+    /// </remarks>
+    private List<PickedApp> NewlyPicked(BuilderDraft draft) =>
+    [
+        .. (draft.Steps ?? [])
+            .Where(s => s.AdvancedJson is null)
+            .SelectMany(s => (ActionCatalog.Find(s.ActionId)?.Fields ?? [])
+                .Where(f => f.Kind == FieldKind.App)
+                .Select(f => s.Values?.GetValueOrDefault(f.Name)))
+            .OfType<string>()
+            .Select(name => offered.GetValueOrDefault(name.Trim()))
+            .OfType<PickedApp>(),
     ];
 
     public IReadOnlyList<string> AllowedRoots() => policy.AllowedRoots;
@@ -721,23 +871,26 @@ internal sealed class DashboardHost(
         var compiled = CompileDraft(draft, replacingFileName, out var problems);
 
         return new DraftPreview(
-            compiled.Plan is { Actions.Count: > 0 } plan ? PlanRenderer.Explain(plan) : null,
+            compiled.Plan is { Actions.Count: > 0 } plan ? PlanRenderer.Explain(plan, DraftPolicy.PickedApps) : null,
             problems,
             [
-                .. compiled.Steps.Select(s => new StepPreview(
-                    s.Step,
-                    s.Summary,
-                    s.Verification switch
-                    {
-                        StepVerification.Verified => StepCheck.Verified,
-                        StepVerification.PartlyVerified => StepCheck.PartlyVerified,
-                        StepVerification.Unverified => StepCheck.Unverified,
-                        StepVerification.NothingToVerify => StepCheck.NothingToCheck,
-                        _ => StepCheck.Incomplete,
-                    })),
+                .. compiled.Steps.Select(Show),
             ],
-            problems.Count == 0 && compiled.CanSave);
+            problems.Count == 0 && compiled.CanSave,
+            problems.Count == 0 && IsTested(compiled, replacingFileName));
     }
+
+    private static StepPreview Show(CompiledStep step) => new(
+        step.Step,
+        step.Summary,
+        step.Verification switch
+        {
+            StepVerification.Verified => StepCheck.Verified,
+            StepVerification.PartlyVerified => StepCheck.PartlyVerified,
+            StepVerification.Unverified => StepCheck.Unverified,
+            StepVerification.NothingToVerify => StepCheck.NothingToCheck,
+            _ => StepCheck.Incomplete,
+        });
 
     public DraftSaveResult SaveDraft(BuilderDraft draft, string? replacingFileName)
     {
@@ -778,6 +931,12 @@ internal sealed class DashboardHost(
             return Refused(null, null, $"Open {fileName} again from the list before saving it.");
         }
 
+        // Before the save, which checks the plan against this PC's list.
+        if (KeepPickedApps(draft) is { } notKept)
+        {
+            return Refused(null, null, notKept);
+        }
+
         if (store.SaveFromBuilderAndApprove(AgentPaths.Automations, fileName, json, replacing, draft.Revision) is { } why)
         {
             return Refused(null, null, why);
@@ -785,6 +944,7 @@ internal sealed class DashboardHost(
 
         AgentLog.Line(
             $"{(replacing ? "Updated" : "Created")} {fileName} in the builder; approved on save.");
+        CarryOverTested(fileName, json);
         rebind();
         return new DraftSaveResult(fileName, []);
 
@@ -813,7 +973,7 @@ internal sealed class DashboardHost(
         if (!automation.Validation.IsValid || automation.Plan is null)
         {
             return new DraftLoadResult(
-                null, "This automation does not validate, so the builder cannot open it.", 0);
+                null, "There is a problem in this automation's file, so it can't be edited here. Open the automations folder to fix the file.", 0);
         }
 
         if (automation.Status != ApprovalStatus.Approved)
@@ -875,7 +1035,14 @@ internal sealed class DashboardHost(
     /// Turn the UI's draft into Core's and compile it, collecting every problem in the UI's terms.
     /// </summary>
     private DraftCompilation CompileDraft(
-        BuilderDraft draft, string? replacingFileName, out IReadOnlyList<DraftProblem> problems)
+        BuilderDraft draft, string? replacingFileName, out IReadOnlyList<DraftProblem> problems) =>
+        CompileDraft(draft, replacingFileName, out problems, out _);
+
+    private DraftCompilation CompileDraft(
+        BuilderDraft draft,
+        string? replacingFileName,
+        out IReadOnlyList<DraftProblem> problems,
+        out Draft source)
     {
         var found = new List<DraftProblem>();
         var unreadable = new HashSet<int>();
@@ -921,18 +1088,20 @@ internal sealed class DashboardHost(
             }
         }
 
+        source = new Draft
+        {
+            Name = draft.Name ?? "",
+            Description = draft.Description,
+            Hotkey = draft.Hotkey ?? [],
+            Steps = steps,
+            ExtraVariables = extra,
+        };
+
         var compiled = DraftCompiler.Compile(
-            new Draft
-            {
-                Name = draft.Name ?? "",
-                Description = draft.Description,
-                Hotkey = draft.Hotkey ?? [],
-                Steps = steps,
-                ExtraVariables = extra,
-            },
+            source,
             new CompileOptions
             {
-                Policy = policy,
+                Policy = DraftPolicy,
                 MaxSteps = settings.Read().MaxSteps,
                 BaselineStepCount = BaselineSteps(replacingFileName),
                 MaxRunDuration = ExecutionLimits.Default.MaxDuration,
@@ -955,30 +1124,38 @@ internal sealed class DashboardHost(
     private static bool Same(IReadOnlyList<KeyName> a, IReadOnlyList<KeyName> b) =>
         a.Count == b.Count && a.SequenceEqual(b);
 
+    /// <summary>How long ago, in a few words.</summary>
+    private static string Ago(DateTimeOffset when)
+    {
+        var ago = DateTimeOffset.Now - when;
+
+        return ago.TotalMinutes switch
+        {
+            < 1 => "just now",
+            < 60 => $"{(int)ago.TotalMinutes} min ago",
+            < 24 * 60 => $"{(int)ago.TotalHours} h ago",
+            _ => when.ToLocalTime().ToString("d MMM", CultureInfo.InvariantCulture),
+        };
+    }
+
     /// <summary>The last run in a few words, for the row.</summary>
-    private static string? Describe(RunRecord? run)
+    private static string? Describe(LastRun? run)
     {
         if (run is null)
         {
             return null;
         }
 
-        var ago = DateTimeOffset.Now - run.When;
-
-        var when = ago.TotalMinutes switch
-        {
-            < 1 => "just now",
-            < 60 => $"{(int)ago.TotalMinutes} min ago",
-            < 24 * 60 => $"{(int)ago.TotalHours} h ago",
-            _ => run.When.ToString("d MMM", CultureInfo.InvariantCulture),
-        };
+        var when = Ago(run.When);
 
         // Unchecked steps are still called out rather than folded into "ran", because an
         // automation that reports success while doing nothing is the failure this product is most
         // prone to — but in words, not as "unverified".
         return run switch
         {
+            { Stopped: true } => $"Stopped · {when}",
             { Succeeded: false } => $"Didn't finish · {when}",
+            { SkippedSteps.Count: > 0 } => $"Ran {when} · skipped a step that didn't work",
             // No count: the run counts actions, and a wait is one, while the builder says a wait
             // has nothing to check. A number here would disagree with the preview.
             { Unverified: > 0 } => $"Ran {when} · some steps couldn't be checked",
@@ -996,33 +1173,29 @@ internal sealed class DashboardHost(
     /// </remarks>
     private static string StateOf(StoredAutomation a)
     {
-        if (!a.IsEnabled)
-        {
-            return "Off";
-        }
-
         if (!a.Validation.IsValid || a.Plan is null)
         {
             var n = a.Validation.Errors.Count;
-            return n <= 1
-                ? "Something in it needs fixing before it can run"
+            return !a.IsEnabled ? "Off"
+                : n <= 1 ? "Something in it needs fixing before it can run"
                 : $"{n} things in it need fixing before it can run";
         }
 
+        // One state, whichever way the switch is: nobody has said yet that this version may run.
         return a.Status switch
         {
-            ApprovalStatus.New => "Needs review before it can run",
-            ApprovalStatus.Changed => "Changed outside the app — review it before it runs again",
-            _ => "Ready",
+            ApprovalStatus.New => "Waiting for review",
+            ApprovalStatus.Changed => "Waiting for review. It was changed outside the app",
+            _ => a.IsEnabled ? "Ready" : "Off",
         };
     }
 
     private static string Problems(StoredAutomation automation) =>
         automation.Validation.Errors.Count == 0
-            ? "This plan could not be read."
+            ? "This file could not be read."
             : string.Join(
                 Environment.NewLine,
-                automation.Validation.Errors.Select(e => e.ToString()));
+                automation.Validation.Errors.Select(e => e.ToPlainText()));
 
     /// <summary>Turn a plan name into a safe file name.</summary>
     private static string Slug(string? name)

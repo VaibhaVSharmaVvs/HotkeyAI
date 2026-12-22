@@ -1,4 +1,5 @@
 using Thirdkey.Core.Dsl;
+using Thirdkey.Core.Policy;
 using Thirdkey.Engine.Platform;
 
 namespace Thirdkey.Engine.Tests;
@@ -80,9 +81,20 @@ internal sealed class FakeDesktop : IDesktop, IProcesses, IWindows, IInput, IFil
     // ------------------------------- processes -------------------------------
 
     public ValueTask<AppResolution> ResolveAsync(string logicalName, CancellationToken cancellationToken) =>
-        ValueTask.FromResult(InstalledApps.GetValueOrDefault(logicalName) is { } path
-            ? AppResolution.At(path)
+        ValueTask.FromResult(
+            PickedApps.TryGetValue(logicalName, out var picked) ? picked
+            : Picked?.Find(logicalName) is { } app ? AppResolution.At(app.Target) with { DisplayName = app.DisplayName }
+            : InstalledApps.GetValueOrDefault(logicalName) is { } path ? AppResolution.At(path)
             : AppResolution.None);
+
+    /// <summary>What picked apps resolve to, for the cases a plain path cannot express.</summary>
+    public Dictionary<string, AppResolution> PickedApps { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The list the app itself would look in.</summary>
+    public IPickedApps? Picked { get; set; }
+
+    public ValueTask LaunchStoreAppAsync(string storeId, CancellationToken cancellationToken) =>
+        RecordAsync($"launch-store:{storeId}");
 
     public async ValueTask LaunchAsync(
         string executablePath,
