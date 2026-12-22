@@ -15,10 +15,12 @@ namespace Thirdkey.Ui;
 /// <param name="Back">Leave to the list. Only called once leaving is confirmed.</param>
 /// <param name="Saved">It saved: the file name, the name and the hotkey it saved with.</param>
 /// <param name="Paste">Open "Paste a plan". The draft stays, to come back to.</param>
+/// <param name="Example">Choose an example to open in place of this draft. Only called once leaving is confirmed.</param>
 internal sealed record BuilderExits(
     Action Back,
     Action<string, string, IReadOnlyList<KeyName>> Saved,
-    Action Paste);
+    Action Paste,
+    Action Example);
 
 /// <summary>
 /// The builder: name, hotkey, and an ordered list of steps, with a live preview.
@@ -184,6 +186,13 @@ internal sealed class BuilderView : Grid
 
         // ---- form
         var form = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
+
+        if (fileName is null && draft is null)
+        {
+            var examples = LinkLine("Not sure where to start?", "Start from an example…", () => RequestLeave(exits.Example));
+            examples.Margin = new Thickness(0, 0, 0, 16);
+            form.Children.Add(examples);
+        }
 
         form.Children.Add(Section("Name", first: true));
         nameBox = Fluent.Input(new TextBox { MaxLength = 80, Text = draft?.Name ?? "" });

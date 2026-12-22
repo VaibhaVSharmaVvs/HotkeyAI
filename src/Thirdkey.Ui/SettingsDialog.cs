@@ -5,7 +5,8 @@ using System.Windows.Controls;
 namespace Thirdkey.Ui;
 
 /// <summary>
-/// Settings: whether Thirdkey starts with Windows, and how many steps an automation may have.
+/// Settings: whether Thirdkey starts with Windows, how many steps an automation may have, and which
+/// folders hotkeys may use.
 /// </summary>
 /// <remarks>
 /// Applies as you change it; there is no Save. The bounds are the
@@ -120,6 +121,8 @@ internal static class SettingsDialog
         stepper.Changed += Apply;
         stepper.Left += () => Apply(stepper.Text);
 
+        layout.Children.Add(Folders(window, host));
+
         var close = Fluent.TextButton("Close", window.Close);
         close.IsCancel = true;
         layout.Children.Add(Fluent.Buttons(close));
@@ -127,6 +130,128 @@ internal static class SettingsDialog
         window.Content = layout;
         window.Loaded += (_, _) => stepper.Box.Focus();
         window.ShowDialog();
+    }
+
+    /// <summary>The folders hotkeys can use besides the user's own, with a way to add and remove them.</summary>
+    private static StackPanel Folders(Window window, IDashboardHost host)
+    {
+        var section = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
+        section.Children.Add(Fluent.Section("Folders hotkeys can use"));
+
+        var help = Fluent.Caption(
+            "Hotkeys can open and list files in your user folder, and in any folder or drive you add here.");
+        help.Margin = new Thickness(0, 4, 0, 8);
+        section.Children.Add(help);
+
+        var rows = new StackPanel();
+        var scroller = new ScrollViewer
+        {
+            Content = rows,
+            MaxHeight = 160,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Focusable = false,
+        };
+        scroller.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), Fluent.SlimScrollBar());
+        section.Children.Add(scroller);
+
+        var problem = Fluent.Caption("");
+        problem.Foreground = Palette.Danger;
+        problem.Margin = new Thickness(0, 0, 0, 8);
+        problem.Visibility = Visibility.Collapsed;
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(
+            problem, System.Windows.Automation.AutomationLiveSetting.Polite);
+        section.Children.Add(problem);
+
+        Button? add = null;
+
+        void Run(Func<string?> change)
+        {
+            string? refusal;
+
+            try
+            {
+                refusal = change();
+            }
+#pragma warning disable CA1031 // Shown under the list, never fatal.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                refusal = ex.Message;
+            }
+
+            problem.Text = refusal ?? "";
+            problem.Visibility = refusal is null ? Visibility.Collapsed : Visibility.Visible;
+            Fill();
+        }
+
+        void Fill()
+        {
+            rows.Children.Clear();
+
+            foreach (var folder in host.AddedFolders())
+            {
+                var row = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+                var remove = Fluent.GlyphButton(Fluent.Delete, $"Stop hotkeys using {folder}", () =>
+                {
+                    if (ConfirmRemove(window, folder))
+                    {
+                        Run(() => host.RemoveFolder(folder));
+                        add!.Focus();
+                    }
+                });
+                DockPanel.SetDock(remove, Dock.Right);
+                row.Children.Add(remove);
+
+                row.Children.Add(new TextBlock
+                {
+                    Text = folder,
+                    ToolTip = folder,
+                    FontSize = Fluent.Type.Body,
+                    Foreground = Palette.Text,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                rows.Children.Add(row);
+            }
+        }
+
+        add = Fluent.IconButton(Fluent.Add, "Add a folder or drive…", () => Run(() =>
+        {
+            var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Choose a folder or drive hotkeys can use" };
+            return dialog.ShowDialog(window) == true ? host.AllowFolder(dialog.FolderName) : null;
+        }));
+        add.HorizontalAlignment = HorizontalAlignment.Left;
+        section.Children.Add(add);
+
+        Fill();
+        return section;
+    }
+
+    private static bool ConfirmRemove(Window owner, string folder)
+    {
+        var agreed = false;
+        Window? window = null;
+
+        var remove = Fluent.TextButton("Remove", () =>
+        {
+            agreed = true;
+            window!.Close();
+        }, Palette.Danger);
+
+        var keep = Fluent.TextButton("Cancel", () => window!.Close());
+        keep.IsCancel = true;
+
+        window = Fluent.QuestionDialog(
+            owner,
+            "Stop hotkeys using this folder?",
+            Fluent.Body(
+                $"Hotkeys that open or list files in {folder} will stop working. One that opens something there "
+                + "with an app you chose keeps working until you edit it."),
+            remove,
+            keep);
+        window.Loaded += (_, _) => keep.Focus();
+        window.ShowDialog();
+        return agreed;
     }
 
     private static StackPanel StartAtLogin(IDashboardHost host)

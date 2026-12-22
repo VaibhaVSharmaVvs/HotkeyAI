@@ -31,6 +31,9 @@ public enum FieldKind
 
     /// <summary><c>true</c> or <c>false</c>.</summary>
     Bool,
+
+    /// <summary>Keys to press together, as <see cref="KeyPress.Format"/> writes them.</summary>
+    Keys,
 }
 
 /// <summary>The picker group a catalog entry is listed under.</summary>
@@ -67,8 +70,8 @@ public sealed record FieldDefinition(string Name, string Label, FieldKind Kind)
     public IReadOnlyList<ChoiceOption> Options { get; init; } = [];
 
     /// <summary>
-    /// For a <see cref="FieldKind.Choice"/> field: each option's value is an app's name, so one that
-    /// is not installed can be flagged.
+    /// For a <see cref="FieldKind.Choice"/> field: an option whose value is an app's name can be
+    /// flagged when that app is not installed.
     /// </summary>
     public bool OptionsAreApps { get; init; }
 
@@ -87,6 +90,15 @@ public sealed record FieldDefinition(string Name, string Label, FieldKind Kind)
     /// picked Store app cannot be given.
     /// </summary>
     public bool TakesPath { get; init; }
+
+    /// <summary>For a <see cref="FieldKind.File"/> field: only pictures.</summary>
+    public bool IsPicture { get; init; }
+
+    /// <summary>
+    /// For a <see cref="FieldKind.Text"/> field: it is typed key by key, so it must be one line of a
+    /// reasonable length.
+    /// </summary>
+    public bool IsTyped { get; init; }
 }
 
 /// <summary>Which part of a compiled primitive a form field produced.</summary>

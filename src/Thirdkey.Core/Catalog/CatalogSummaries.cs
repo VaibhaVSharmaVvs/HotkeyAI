@@ -1,4 +1,5 @@
 using System.Globalization;
+using Thirdkey.Core.Dsl;
 using Thirdkey.Core.Policy;
 
 namespace Thirdkey.Core.Catalog;
@@ -41,6 +42,9 @@ public static class CatalogSummaries
                 : $"Close {app} (asks you first)",
             "maximize_window" => $"Maximize {app}",
             "minimize_window" => $"Minimize {app}",
+            "snap_window" => value("position") == "maximized"
+                ? $"Make {app} fill the {Screen(value("monitor"))}"
+                : $"Move {app} to {Place(value("position"))}{OnScreen(value("monitor"))}",
             "open_folder" => $"Open the {Leaf(value("folder"), "chosen")} folder",
             "open_file" => $"Open {Leaf(value("file"), "a file")}",
             "pick_project_and_open" =>
@@ -53,8 +57,15 @@ public static class CatalogSummaries
             "volume_down" => "Turn the volume down",
             "volume_mute" => "Mute or unmute the sound",
             "paste_snippet" => $"Paste {Quote(value("text"), "some text")}",
+            "type_text" => $"Type {Quote(value("line"), "some text")}",
+            "press_keys" => KeyPress.Parse(value("keys")) is { } keys
+                ? $"Press {PlanRenderer.DescribeTrigger(new Trigger { Keys = keys })}"
+                : "Press some keys",
             "ask_and_type" => $"Ask {Quote(value("prompt"), "for some text")}, then type the answer",
             "notify" => $"Show the message {Quote(value("message"), "you write")}",
+            "change_wallpaper" => $"Set the desktop background to {Leaf(value("picture"), "a picture")}",
+            "next_wallpaper" => "Show the next desktop background",
+            "lock_pc" => "Lock the PC",
             "wait" => $"Wait {Seconds(value("seconds"))}",
             _ => null,
         };
@@ -109,8 +120,32 @@ public static class CatalogSummaries
     {
         "chrome" => "Google Chrome",
         "firefox" => "Firefox",
-        _ => "Microsoft Edge",
+        "edge" => "Microsoft Edge",
+        _ => "your default browser",
     };
+
+    private static string Place(string value) => value switch
+    {
+        "right_half" => "the right half",
+        "top_half" => "the top half",
+        "bottom_half" => "the bottom half",
+        "top_left_quarter" => "the top left corner",
+        "top_right_quarter" => "the top right corner",
+        "bottom_left_quarter" => "the bottom left corner",
+        "bottom_right_quarter" => "the bottom right corner",
+        "centered" => "the middle",
+        _ => "the left half",
+    };
+
+    private static string Screen(string value) => value switch
+    {
+        "primary" => "main screen",
+        "secondary" => "second screen",
+        _ => "screen",
+    };
+
+    private static string OnScreen(string value) =>
+        value is "primary" or "secondary" ? $" of the {Screen(value)}" : "";
 
     private static string Quote(string text, string fallback)
     {

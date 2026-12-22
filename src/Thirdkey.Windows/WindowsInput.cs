@@ -77,9 +77,22 @@ public sealed class WindowsInput : IInput
             return ValueTask.FromResult(InputHazard.ElevatedWindow);
         }
 
-        if (TerminalInput.IsTerminal(className, WindowsWindows.ProcessName(processId)))
+        var processName = WindowsWindows.ProcessName(processId);
+
+        if (TerminalInput.IsTerminal(className, processName))
         {
             return ValueTask.FromResult(InputHazard.Terminal);
+        }
+
+        if (CommandBox.IsLauncher(processName) || IsRunDialog(window, className, processName))
+        {
+            return ValueTask.FromResult(InputHazard.CommandBox);
+        }
+
+        if (string.Equals(processName, "explorer", StringComparison.OrdinalIgnoreCase)
+            && ExplorerFocus.IsAddressBar(FocusedControl(thread), processId))
+        {
+            return ValueTask.FromResult(InputHazard.AddressBar);
         }
 
         if (FocusIsMasked(thread))
@@ -89,6 +102,22 @@ public sealed class WindowsInput : IInput
 
         return ValueTask.FromResult(InputHazard.None);
     }
+
+    /// <summary>The control id of the box you type into, in the Run dialog that shell32 draws.</summary>
+    private const int RunDialogEntry = 12298;
+
+    /// <summary>Whether a window is the classic Run dialog.</summary>
+    /// <remarks>
+    /// Its class is shared by every standard dialog and its title is translated, so it is known by its
+    /// entry box. Any program may own it: Task Manager shows the same dialog. The second test is for
+    /// File Explorer only, in case that id ever changes. The newer Run app in Windows 11 is a
+    /// different window and is not recognised here.
+    /// </remarks>
+    internal static bool IsRunDialog(nint window, string className, string? processName) =>
+        className == "#32770"
+        && (Native.GetDlgItem(window, RunDialogEntry) != 0
+            || (string.Equals(processName, "explorer", StringComparison.OrdinalIgnoreCase)
+                && Native.FindWindowEx(window, 0, "ComboBox", null) != 0));
 
     /// <summary>Edit-control classes whose password style is worth reading.</summary>
     /// <remarks>
@@ -137,10 +166,9 @@ public sealed class WindowsInput : IInput
     /// </remarks>
     private static bool FocusIsMasked(uint foregroundThread)
     {
-        var info = new Native.GuiThreadInfo();
-        info.Size = Marshal.SizeOf<Native.GuiThreadInfo>();
+        var focus = FocusedControl(foregroundThread);
 
-        if (!Native.GetGUIThreadInfo(foregroundThread, ref info) || info.Focus == 0)
+        if (focus == 0)
         {
             // No focused control, or a thread that will not answer — which is the ordinary case for
             // a Chromium window. Not a hazard on its own: reporting one here would refuse input to
@@ -148,12 +176,20 @@ public sealed class WindowsInput : IInput
             return false;
         }
 
-        if (!IsEditControl(Native.GetWindowClass(info.Focus)))
+        if (!IsEditControl(Native.GetWindowClass(focus)))
         {
             return false;
         }
 
-        return ((int)Native.GetWindowLongPtr(info.Focus, Native.GWL_STYLE) & Native.ES_PASSWORD) != 0;
+        return ((int)Native.GetWindowLongPtr(focus, Native.GWL_STYLE) & Native.ES_PASSWORD) != 0;
+    }
+
+    /// <summary>The control that has the focus in one thread, or 0.</summary>
+    private static nint FocusedControl(uint thread)
+    {
+        var info = new Native.GuiThreadInfo { Size = Marshal.SizeOf<Native.GuiThreadInfo>() };
+
+        return Native.GetGUIThreadInfo(thread, ref info) ? info.Focus : 0;
     }
 
     public ValueTask<long> ForegroundWindowIdAsync(CancellationToken cancellationToken) =>
@@ -235,6 +271,41 @@ public sealed class WindowsInput : IInput
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>Left and right Ctrl, Alt, Shift and Win.</summary>
+    private static readonly ushort[] ModifierKeys = [0xA2, 0xA3, 0xA4, 0xA5, 0xA0, 0xA1, 0x5B, 0x5C];
+
+    /// <summary>How long to wait for the user to let go. Most people have within a tenth of this.</summary>
+    private const int ModifierWaitMs = 3000;
+
+    public async ValueTask<bool> WaitForModifiersAsync(CancellationToken cancellationToken)
+    {
+        var started = Environment.TickCount64;
+
+        while (ModifierKeys.Any(IsHeld))
+        {
+            if (Environment.TickCount64 - started >= ModifierWaitMs)
+            {
+                return false;
+            }
+
+            await Task.Delay(15, cancellationToken).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    private static bool IsHeld(ushort key) => (Native.GetAsyncKeyState(key) & 0x8000) != 0;
+
+    /// <summary>
+    /// Whether Windows expects a key's event to be marked as extended.
+    /// </summary>
+    /// <remarks>
+    /// The arrows and the keys above them share codes with the number pad. Unmarked, they arrive as
+    /// the number pad's, and with Num Lock on, Shift plus one of those is not a selection.
+    /// </remarks>
+    internal static bool IsExtended(ushort virtualKey) =>
+        virtualKey is (>= 0x21 and <= 0x28) or 0x2D or 0x2E or 0x5B or 0x5C or 0xA3 or 0xA5;
+
     public ValueTask ReleaseModifiersAsync()
     {
         // The panic path. Only release what is actually held, so this cannot itself generate
@@ -301,7 +372,8 @@ public sealed class WindowsInput : IInput
             Keyboard = new Native.KeyboardInput
             {
                 VirtualKey = virtualKey,
-                Flags = down ? 0 : Native.KEYEVENTF_KEYUP,
+                Flags = (down ? 0 : Native.KEYEVENTF_KEYUP)
+                    | (IsExtended(virtualKey) ? Native.KEYEVENTF_EXTENDEDKEY : 0),
             },
         },
     };

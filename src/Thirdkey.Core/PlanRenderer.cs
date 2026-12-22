@@ -194,6 +194,14 @@ public static class PlanRenderer
 
         OpenPathAction a => $"Open {a.Path} with its default application",
 
+        OpenUrlAction a => $"Open {a.Url} in the default browser",
+
+        SetWallpaperAction a => $"Set the desktop background to {a.Path}",
+
+        NextWallpaperAction => "Show the next picture in the desktop background slideshow",
+
+        LockPcAction => "Lock the PC",
+
         SetClipboardAction a => Inline(a.Text) is { } copied
             ? $"Copy \"{copied}\" to the clipboard"
             : $"Copy {a.Text.Length} characters to the clipboard (shown below)",

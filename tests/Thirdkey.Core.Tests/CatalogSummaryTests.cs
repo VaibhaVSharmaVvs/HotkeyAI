@@ -73,7 +73,7 @@ public sealed class CatalogSummaryTests
     public void EmptyFieldsStillReadAsASentence()
     {
         Assert.Equal("Open an app", CatalogSummaries.Describe("open_app", _ => ""));
-        Assert.Equal("Open a website in Microsoft Edge", CatalogSummaries.Describe("open_website", _ => ""));
+        Assert.Equal("Open a website in your default browser", CatalogSummaries.Describe("open_website", _ => ""));
         Assert.Equal("Wait a moment", CatalogSummaries.Describe("wait", _ => "soon"));
     }
 

@@ -23,17 +23,24 @@ public static class AgentStore
     /// <summary>The apps the user picked on this PC. Declared first: the policy below reads it.</summary>
     public static PickedAppStore PickedApps { get; } = new(AgentPaths.PickedApps);
 
+    private static string UserFolder { get; } =
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    /// <summary>The folders the user has let hotkeys use. Also read by the policy below.</summary>
+    public static AllowedFolderStore Folders { get; } = new(AgentPaths.AllowedFolders, UserFolder);
+
     /// <summary>
     /// The policy the agent runs under.
     /// </summary>
     /// <remarks>
-    /// Allowed roots are the user's profile. A plan may reach anywhere the user could reach
+    /// Allowed roots are the user's profile, and whatever they have added in Settings. A plan may reach anywhere the user could reach
     /// anyway; what the guard stops is a plan reaching outside it via a path assembled at run
     /// time, which static validation cannot see.
     /// </remarks>
     public static PolicyOptions Policy { get; } = PolicyOptions.Default with
     {
-        AllowedRoots = [Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)],
+        AllowedRoots = [UserFolder],
+        AddedFolders = Folders,
         PickedApps = PickedApps,
     };
 

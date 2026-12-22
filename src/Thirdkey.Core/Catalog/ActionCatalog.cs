@@ -8,8 +8,7 @@ namespace Thirdkey.Core.Catalog;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Only actions the engine can do today are here, plus <c>wait</c> for multi-step sequences. Entries
-/// that need a new primitive (wallpaper, <c>open_url</c>, lock) arrive with that primitive.
+/// Only actions the engine can do today are here, plus <c>wait</c> for multi-step sequences.
 /// </para>
 /// <para>
 /// Each entry makes the choices a plan author would otherwise have to know to make: the execution
@@ -29,6 +28,10 @@ public static class ActionCatalog
     private const int CloseMs = 10_000;
     private const int OpenMs = 10_000;
     private const int PromptMs = 60_000;
+    private const int TypeMs = 30_000;
+
+    /// <summary>The browser choice that leaves it to Windows.</summary>
+    private const string DefaultBrowser = "default";
 
     private static readonly FieldDefinition WaitUntilReady =
         new("waitUntilReady", "Wait until it's ready", FieldKind.Bool)
@@ -174,6 +177,66 @@ public static class ActionCatalog
         },
         new()
         {
+            Id = "snap_window",
+            Version = 1,
+            Group = CatalogGroup.Windows,
+            Title = "Move an app's window",
+            Description = "Put the app's window on half of the screen, in a corner, or on another screen.",
+            Keywords =
+            [
+                "snap", "half", "left", "right", "side", "split", "corner", "quarter", "monitor", "display",
+                "resize", "position", "arrange",
+            ],
+            Fields =
+            [
+                App("app", "App", needsProcess: true),
+                new("position", "Where", FieldKind.Choice)
+                {
+                    Default = "left_half",
+                    Options =
+                    [
+                        new("left_half", "Left half"),
+                        new("right_half", "Right half"),
+                        new("top_half", "Top half"),
+                        new("bottom_half", "Bottom half"),
+                        new("top_left_quarter", "Top left corner"),
+                        new("top_right_quarter", "Top right corner"),
+                        new("bottom_left_quarter", "Bottom left corner"),
+                        new("bottom_right_quarter", "Bottom right corner"),
+                        new("centered", "Middle"),
+                        new("maximized", "Whole screen"),
+                    ],
+                },
+                new("monitor", "Screen", FieldKind.Choice)
+                {
+                    Default = "same",
+                    Options =
+                    [
+                        new("same", "The one it's on"),
+                        new("primary", "Main screen"),
+                        new("secondary", "Second screen"),
+                    ],
+                    Help = "With only one screen connected, it stays on that one.",
+                },
+            ],
+            // Unverified, like maximize: where a window ended up is not one of the five checks.
+            Build = c =>
+            [
+                new(
+                    new MoveWindowAction
+                    {
+                        Id = c.Id(0),
+                        Selector = new WindowSelector { ProcessName = ProcessOf(c) },
+                        Position = Enum.GetValues<WindowPosition>().First(p => WireName.Of(p) == c.Value("position")),
+                        Monitor = c.Value("monitor") == "same" ? null : c.Value("monitor"),
+                        TimeoutMs = WindowMs,
+                        OnError = c.OnError,
+                    },
+                    [new("/selector", "app"), new("/position", "position"), new("/monitor", "monitor")]),
+            ],
+        },
+        new()
+        {
             Id = "open_folder",
             Version = 1,
             Group = CatalogGroup.Files,
@@ -265,27 +328,45 @@ public static class ActionCatalog
             Version = 1,
             Group = CatalogGroup.Web,
             Title = "Open a website",
-            Description = "Open a web address in the browser you choose.",
+            Description = "Open a web address in your default browser, or one you choose.",
             Keywords = ["browser", "internet", "url", "link", "web", "page", "site", "online", "search"],
             Fields =
             [
                 new("url", "Web address", FieldKind.Url),
                 new("browser", "Browser", FieldKind.Choice)
                 {
-                    Default = "edge",
+                    Default = DefaultBrowser,
                     OptionsAreApps = true,
                     Options =
                     [
+                        new(DefaultBrowser, "Your default browser"),
                         new("edge", "Microsoft Edge"),
                         new("chrome", "Google Chrome"),
                         new("firefox", "Firefox"),
                     ],
                 },
             ],
-            // A named browser because the engine has no "open in the default browser" primitive
-            // yet: open_path takes filesystem paths under an allowed root, not URLs.
+            // The three named browsers compile exactly as they did before "default" was offered, so
+            // hotkeys saved then still reopen as forms and Version stays 1.
             Build = c =>
             {
+                if (c.Value("browser") == DefaultBrowser)
+                {
+                    // Unverified: which program opens is Windows' choice, so there is none to look for.
+                    return
+                    [
+                        new(
+                            new OpenUrlAction
+                            {
+                                Id = c.Id(0),
+                                Url = c.Value("url"),
+                                TimeoutMs = OpenMs,
+                                OnError = c.OnError,
+                            },
+                            [new("/url", "url")]),
+                    ];
+                }
+
                 var browser = c.Value("browser");
                 var process = CatalogApps.Find(browser)?.ProcessName;
 
@@ -359,6 +440,60 @@ public static class ActionCatalog
                         Keys = [KeyName.Ctrl, KeyName.V],
                         OnError = c.OnError,
                     }),
+            ],
+        },
+        new()
+        {
+            Id = "type_text",
+            Version = 1,
+            Group = CatalogGroup.Text,
+            Title = "Type text",
+            Description = "Type one line of text into the window you are in. Leaves the clipboard alone.",
+            Keywords = ["write", "insert", "enter", "phrase", "email", "address", "signature", "keyboard", "fixed"],
+            Fields =
+            [
+                new("line", "Text", FieldKind.Text)
+                {
+                    IsTyped = true,
+                    Help = "Saved as plain text on this PC \u2014 don't put passwords here.",
+                },
+            ],
+            Build = c =>
+            [
+                new(
+                    new TypeTextAction
+                    {
+                        Id = c.Id(0),
+                        Text = c.Value("line"),
+                        TimeoutMs = TypeMs,
+                        OnError = c.OnError,
+                    },
+                    [new("/text", "line")]),
+            ],
+        },
+        new()
+        {
+            Id = "press_keys",
+            Version = 1,
+            Group = CatalogGroup.Text,
+            Title = "Press keys",
+            Description = "Press a key or a shortcut, such as Ctrl+T, in the window you are in.",
+            Keywords =
+            [
+                "shortcut", "combination", "keyboard", "keystroke", "hotkey", "send", "enter", "tab", "escape", "ctrl",
+            ],
+            Fields = [new("keys", "Keys", FieldKind.Keys)],
+            // Unverified: nothing can see what the focused window did with a key press.
+            Build = c =>
+            [
+                new(
+                    new SendKeysAction
+                    {
+                        Id = c.Id(0),
+                        Keys = KeyPress.Parse(c.Value("keys"))!,
+                        OnError = c.OnError,
+                    },
+                    [new("/keys", "keys")]),
             ],
         },
         new()
@@ -437,6 +572,60 @@ public static class ActionCatalog
                     },
                     [new("/message", "message"), new("/level", "level")]),
             ],
+        },
+        new()
+        {
+            Id = "change_wallpaper",
+            Version = 1,
+            Group = CatalogGroup.System,
+            Title = "Change wallpaper",
+            Description = "Use a picture you choose as the desktop background.",
+            Keywords = ["background", "desktop", "picture", "photo", "image", "theme"],
+            Fields =
+            [
+                new("picture", "Picture", FieldKind.File)
+                {
+                    IsPicture = true,
+                    Help = "Replaces your current background, and turns a slideshow off.",
+                },
+            ],
+            Build = c =>
+            [
+                new(
+                    new SetWallpaperAction
+                    {
+                        Id = c.Id(0),
+                        Path = c.Value("picture"),
+                        TimeoutMs = OpenMs,
+                        OnError = c.OnError,
+                    },
+                    [new("/path", "picture")]),
+            ],
+        },
+        new()
+        {
+            Id = "next_wallpaper",
+            Version = 1,
+            Group = CatalogGroup.System,
+            Title = "Next wallpaper",
+            Description = "Show the next picture, when Windows is set to a background slideshow.",
+            Keywords = ["background", "desktop", "slideshow", "picture", "photo", "shuffle", "change", "skip"],
+            Fields = [],
+            Build = c =>
+            [
+                new(new NextWallpaperAction { Id = c.Id(0), TimeoutMs = OpenMs, OnError = c.OnError }),
+            ],
+        },
+        new()
+        {
+            Id = "lock_pc",
+            Version = 1,
+            Group = CatalogGroup.System,
+            Title = "Lock the PC",
+            Description = "Lock the screen, the same as Windows key and L. Your apps keep running.",
+            Keywords = ["lock", "screen", "away", "leave", "security", "computer", "sign", "win"],
+            Fields = [],
+            Build = c => [new(new LockPcAction { Id = c.Id(0), TimeoutMs = OpenMs, OnError = c.OnError })],
         },
         new()
         {

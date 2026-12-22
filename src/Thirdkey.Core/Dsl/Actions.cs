@@ -31,6 +31,10 @@ namespace Thirdkey.Core.Dsl;
 [DslType(typeof(ListFilesAction), "list_files")]
 [DslType(typeof(PathExistsAction), "path_exists")]
 [DslType(typeof(OpenPathAction), "open_path")]
+[DslType(typeof(OpenUrlAction), "open_url")]
+[DslType(typeof(SetWallpaperAction), "set_wallpaper")]
+[DslType(typeof(NextWallpaperAction), "next_wallpaper")]
+[DslType(typeof(LockPcAction), "lock_pc")]
 [DslType(typeof(SetClipboardAction), "set_clipboard")]
 [DslType(typeof(GetClipboardAction), "get_clipboard")]
 [DslType(typeof(ShowPickerAction), "show_picker")]
@@ -169,6 +173,24 @@ public sealed record OpenPathAction : VerifiableAction
 {
     [JsonPropertyName("path")] public required string Path { get; init; }
 }
+
+// ------------------------------- Web and desktop -------------------------------
+
+/// <summary>Open a web address in the default browser.</summary>
+public sealed record OpenUrlAction : VerifiableAction
+{
+    [JsonPropertyName("url")] public required string Url { get; init; }
+}
+
+public sealed record SetWallpaperAction : VerifiableAction
+{
+    [JsonPropertyName("path")] public required string Path { get; init; }
+}
+
+/// <summary>Move the desktop slideshow on. Never turns one on.</summary>
+public sealed record NextWallpaperAction : VerifiableAction;
+
+public sealed record LockPcAction : VerifiableAction;
 
 // ------------------------------- Clipboard -------------------------------
 

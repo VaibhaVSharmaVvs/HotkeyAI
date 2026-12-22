@@ -12,12 +12,16 @@ namespace Thirdkey.Ui;
 /// <param name="Roots">Allowed folders, for starting file and folder dialogs.</param>
 /// <param name="FindApps">Looks for more apps on this PC.</param>
 /// <param name="BrowseApp">Offers a program file the user chose.</param>
+/// <param name="FolderToAllow">The folder to offer for a path hotkeys can't use yet, or null.</param>
+/// <param name="AllowFolder">Lets hotkeys use a folder. Null, or why not.</param>
 internal sealed record BuilderContext(
     IReadOnlyList<BuilderActionGroup> Groups,
     IReadOnlyList<BuilderApp> Apps,
     IReadOnlyList<string> Roots,
     Func<Task<IReadOnlyList<BuilderApp>>> FindApps,
-    Func<string, BrowsedApp> BrowseApp)
+    Func<string, BrowsedApp> BrowseApp,
+    Func<string, FolderOffer?> FolderToAllow,
+    Func<string, string?> AllowFolder)
 {
     /// <summary>Apps found or browsed to since the builder opened, shared by every step.</summary>
     private readonly Dictionary<string, BuilderApp> found = new(StringComparer.OrdinalIgnoreCase);
@@ -593,12 +597,31 @@ internal sealed class StepCard : GroupBorder
                 var box = Fluent.Input(new TextBox { Text = ValueOf(field) ?? "" });
                 box.ToolTip = box.Text.Length > 0 ? box.Text : null;
                 AutomationProperties.SetName(box, name);
+                var allow = new StackPanel { Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+                var offeredFor = "";
+
+                // On leaving the box and after Browse, not on every key: it looks at the disk.
+                void Offer()
+                {
+                    if (box.Text.Trim() != offeredFor)
+                    {
+                        offeredFor = box.Text.Trim();
+                        OfferFolder(allow, offeredFor, box);
+                    }
+                }
+
                 box.TextChanged += (_, _) =>
                 {
                     box.ToolTip = box.Text.Length > 0 ? box.Text : null;
+                    allow.Visibility = Visibility.Collapsed;
+                    offeredFor = "";
                     Set(field.Name, box.Text.Trim());
                 };
-                box.LostKeyboardFocus += (_, _) => Visited(field.Name);
+                box.LostKeyboardFocus += (_, _) =>
+                {
+                    Offer();
+                    Visited(field.Name);
+                };
 
                 var row = new Grid();
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -611,7 +634,11 @@ internal sealed class StepCard : GroupBorder
                 {
                     var browse = Fluent.IconButton(
                         Fluent.Folder, field.Kind == BuilderFieldKind.Path ? "Choose folder…" : "Browse…",
-                        () => BrowseFolder(box), null, "Choose a folder");
+                        () =>
+                        {
+                            BrowseFolder(box);
+                            Offer();
+                        }, null, "Choose a folder");
                     AutomationProperties.SetName(browse, $"Browse for a folder, step {position + 1}");
                     buttons.Children.Add(browse);
                 }
@@ -620,7 +647,11 @@ internal sealed class StepCard : GroupBorder
                 {
                     var browse = Fluent.IconButton(
                         Fluent.Document, field.Kind == BuilderFieldKind.Path ? "Choose file…" : "Browse…",
-                        () => BrowseFile(box), null, "Choose a file");
+                        () =>
+                        {
+                            BrowseFile(box, field.IsPicture);
+                            Offer();
+                        }, null, "Choose a file");
                     AutomationProperties.SetName(browse, $"Browse for a file, step {position + 1}");
                     buttons.Children.Add(browse);
                 }
@@ -628,6 +659,8 @@ internal sealed class StepCard : GroupBorder
                 Grid.SetColumn(buttons, 1);
                 row.Children.Add(buttons);
                 panel.Children.Add(row);
+                panel.Children.Add(allow);
+                Offer();
                 focus = box;
                 setError = e => box.BorderBrush = e ? Palette.Danger : Fluent.InputStroke;
                 break;
@@ -732,16 +765,43 @@ internal sealed class StepCard : GroupBorder
             case BuilderFieldKind.Choice:
             {
                 var dropdown = new SearchDropdown(
-                    [.. field.Choices.Select(c => new DropdownItem(c.Value, c.Label))],
+                    [
+                        .. field.Choices.Select(c => new DropdownItem(
+                            c.Value,
+                            c.Label,
+                            Note: c.IsInstalled ? null : "Not found on this PC",
+                            NoteInk: Palette.Warning)),
+                    ],
                     "Choose one", searchable: false, "", "options");
+                var missing = new MissingApp();
+
+                void ShowMissing(string? value) =>
+                    missing.Show(field.Choices.FirstOrDefault(c => c.Value == value) is { IsInstalled: false } app ? app.Label : null);
 
                 dropdown.SelectedValue = ValueOf(field);
                 AutomationProperties.SetName(dropdown.Field, name);
-                dropdown.Chosen += item => Set(field.Name, item.Value);
+                dropdown.Chosen += item =>
+                {
+                    Set(field.Name, item.Value);
+                    ShowMissing(item.Value);
+                };
                 dropdown.Closed += () => Visited(field.Name);
                 panel.Children.Add(dropdown);
+                panel.Children.Add(missing);
+                ShowMissing(ValueOf(field));
                 focus = dropdown.Field;
                 setError = dropdown.SetError;
+                break;
+            }
+
+            case BuilderFieldKind.Keys:
+            {
+                var keys = new KeysField(ValueOf(field), name);
+                keys.Changed += v => Set(field.Name, v);
+                keys.Left += () => Visited(field.Name);
+                panel.Children.Add(keys);
+                focus = keys.FocusTarget;
+                setError = keys.SetError;
                 break;
             }
 
@@ -932,13 +992,82 @@ internal sealed class StepCard : GroupBorder
         }
     }
 
-    private void BrowseFile(TextBox box)
+    /// <summary>
+    /// Under a path hotkeys can't use yet: a link to allow its folder, or why that isn't possible.
+    /// </summary>
+    private void OfferFolder(StackPanel place, string path, TextBox box)
+    {
+        place.Children.Clear();
+        var offer = context.FolderToAllow(path);
+        place.Visibility = offer is null ? Visibility.Collapsed : Visibility.Visible;
+
+        if (offer is { Problem: { } problem })
+        {
+            place.Children.Add(Help(problem));
+        }
+        else if (offer is not null)
+        {
+            var link = Fluent.LinkButton($"Let hotkeys use {offer.Folder}…", () =>
+            {
+                if (!ConfirmFolder(offer.Folder))
+                {
+                    return;
+                }
+
+                if (context.AllowFolder(offer.Folder) is { } refusal)
+                {
+                    ShowCardError(refusal);
+                    return;
+                }
+
+                OfferFolder(place, path, box);
+                Changed?.Invoke();
+
+                // The link that had the focus is gone.
+                box.Focus();
+            });
+
+            place.Children.Add(link);
+        }
+    }
+
+    private bool ConfirmFolder(string folder)
+    {
+        var agreed = false;
+        Window? window = null;
+
+        var allow = Fluent.TextButton("Allow", () =>
+        {
+            agreed = true;
+            window!.Close();
+        });
+
+        var cancel = Fluent.TextButton("Cancel", () => window!.Close());
+        cancel.IsCancel = true;
+
+        window = Fluent.QuestionDialog(
+            Window.GetWindow(this)!,
+            "Let hotkeys use this folder?",
+            Fluent.Body(
+                $"Every hotkey will be able to list and open files in {folder} and the folders inside it. "
+                + "You can change this in Settings."),
+            allow,
+            cancel);
+        window.Loaded += (_, _) => cancel.Focus();
+        window.ShowDialog();
+        return agreed;
+    }
+
+    private void BrowseFile(TextBox box, bool pictures)
     {
         try
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Choose a file",
+                Title = pictures ? "Choose a picture" : "Choose a file",
+                Filter = pictures
+                    ? $"Pictures|{string.Join(';', Thirdkey.Core.Policy.Pictures.Extensions.Select(e => "*" + e))}"
+                    : "All files|*.*",
                 InitialDirectory = StartFolder(box.Text),
                 CheckFileExists = true,
             };

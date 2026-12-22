@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "name": "New Background",
+  "description": "Asks what to search for, opens the search in your browser, then uses the picture you saved as the desktop background.",
+  "trigger": {
+    "type": "hotkey",
+    "keys": ["CTRL", "ALT", "G"]
+  },
+  "variables": [
+    { "name": "topic", "type": "text" },
+    { "name": "picture", "type": "text" }
+  ],
+  "actions": [
+    { "id": "s1", "type": "show_input", "prompt": "One word for what the background should show?", "into": "topic" },
+    {
+      "id": "s2",
+      "type": "open_url",
+      "comment": "The words typed go into the address. If they make it invalid, the engine refuses it rather than guessing.",
+      "url": "https://commons.wikimedia.org/w/index.php?search=${topic}"
+    },
+    { "id": "s3", "type": "show_input", "prompt": "Full path of the picture you saved?", "into": "picture" },
+    {
+      "id": "s4",
+      "type": "set_wallpaper",
+      "comment": "Must be a picture inside your user folder, or a folder you have allowed in Settings.",
+      "path": "${picture}"
+    }
+  ]
+}

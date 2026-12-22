@@ -1,0 +1,28 @@
+Web and Wallpaper
+Opens a fixed and a typed web address, then sets a picked picture as the background and locks.
+
+Hotkey     Ctrl + Alt + Shift + F7
+Variables  topic: text, pictures: pathList, picture: path
+
+Steps
+  1. [s1] Open https://example.com/start in the default browser
+      (unverified)
+  2. [s2] Prompt the user: "Topic?" into ${topic}
+      (unverified)
+  3. [s3] Open https://example.com/wiki/${topic} in the default browser
+      (unverified)
+      on failure: continue to the next action
+  4. [s4] List files matching *.jpg in C:\Corpus\Pictures (depth 1) into ${pictures}
+      (unverified)
+  5. [s5] Ask the user to pick from ${pictures} into ${picture} — "Background"
+      (unverified)
+  6. [s6] Set the desktop background to ${picture}
+      (unverified)
+  7. [s7] Show the next picture in the desktop background slideshow
+      (unverified)
+      on failure: continue to the next action
+  8. [s8] Lock the PC
+      (unverified)
+
+0 of 8 actions are checked after running.
+Those marked unverified run too, but Thirdkey can't tell whether they worked.

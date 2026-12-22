@@ -126,7 +126,7 @@ Block until a matching window exists. Use after launching an application, before
 
 ### `send_keys`
 
-Send one keyboard chord to whichever window currently has focus. Focus the target window first. This is a last resort: prefer launching with arguments, or send_appcommand for media keys, because synthetic input cannot reach windows running at a higher integrity level than this application and will silently do nothing there. Refused when a terminal is in front, except for chords that only switch or arrange windows, such as ALT+TAB.
+Send one keyboard chord to whichever window currently has focus. Focus the target window first. This is a last resort: prefer launching with arguments, or send_appcommand for media keys, because synthetic input cannot reach windows running at a higher integrity level than this application and will silently do nothing there. Refused when a terminal, the Run box, Start or Windows search is in front, except for chords that only switch or arrange windows, such as ALT+TAB. A chord that opens the Run box, Start or search, such as WIN+R, is sent, but nothing can be typed or pressed after it in the same run. In File Explorer's address bar, copying and closing keys are sent, but pasting and ENTER are not.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -135,7 +135,7 @@ Send one keyboard chord to whichever window currently has focus. Focus the targe
 
 ### `type_text`
 
-Type literal text into the focused window. The application refuses to run this when the foreground window is a password field, a credential prompt, a UAC dialog, or a terminal. Never put secrets in a plan — plans are stored as plain JSON on disk.
+Type literal text into the focused window. The application refuses to run this when the foreground window is a password field, a credential prompt, a UAC dialog, a terminal, the Run box, Start, Windows search or File Explorer's address bar. Never put secrets in a plan — plans are stored as plain JSON on disk.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -188,6 +188,38 @@ Open a file or folder with whatever application Windows associates with it, as i
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `path` | `string` | yes | File or folder to open with whatever application is associated with it. Must sit under a configured allowed root. Refused for anything Windows executes rather than opens — .exe .com .bat .cmd .ps1 .vbs .js .lnk .url .hta .msi .reg .scr .cpl and the rest — because this hands the path to the shell, which would run it. To start a program, use launch_process with a logical 'app' name. Note that an allowed root can contain files this plan did not put there: opening every file a folder happens to hold is a plan whose behaviour is decided by whoever last wrote to it. |
+
+## Web
+
+### `open_url`
+
+Open a web address in the browser Windows uses by default. Use this when the browser does not matter; use launch_process with a browser as the 'app' when it does. Nothing can confirm that the page loaded, so leave 'expect' out.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `url` | `string` | yes | The full address, starting with https:// or http://, with no spaces. Anything else is refused, because Windows would hand another kind of link to whichever program claims it. An address built from a variable is checked again when the plan runs. |
+
+## Desktop
+
+### `set_wallpaper`
+
+Set the desktop background to a picture, on every monitor. Replaces the current background, and stops a slideshow if one is on. The previous background is not kept, so this cannot be undone by the plan.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `path` | `string` | yes | The picture to use. Must sit under a configured allowed root and end in .jpg, .jpeg, .png, .bmp, .gif, .tif or .tiff. |
+
+### `next_wallpaper`
+
+Move the desktop background slideshow on to its next picture. Fails if the background is not set to a slideshow in Windows Settings: it never turns one on.
+
+No parameters beyond the common fields.
+
+### `lock_pc`
+
+Lock the PC, as pressing WIN+L does. Apps keep running. Put it last: actions after it that type or press keys are refused while the PC is locked.
+
+No parameters beyond the common fields.
 
 ## Clipboard
 

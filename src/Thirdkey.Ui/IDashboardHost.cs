@@ -191,6 +191,9 @@ public enum BuilderFieldKind
 
     /// <summary><c>true</c> or <c>false</c>, shown as a toggle.</summary>
     Bool,
+
+    /// <summary>Keys to press together, as <c>KeyPress.Format</c> writes them, such as <c>CTRL+T</c>.</summary>
+    Keys,
 }
 
 /// <summary>One option of a choice field.</summary>
@@ -213,6 +216,7 @@ public sealed record BuilderChoice(string Value, string Label, bool IsInstalled 
 /// for such an app.
 /// </param>
 /// <param name="NeedsPathApp">For an App field: offer only apps with <see cref="BuilderApp.TakesPath"/>.</param>
+/// <param name="IsPicture">For a File field: offer only pictures.</param>
 public sealed record BuilderField(
     string Name,
     string Label,
@@ -222,7 +226,8 @@ public sealed record BuilderField(
     IReadOnlyList<BuilderChoice> Choices,
     string? Help,
     bool NeedsTargetableApp,
-    bool NeedsPathApp = false);
+    bool NeedsPathApp = false,
+    bool IsPicture = false);
 
 /// <summary>One action the user can pick for a step.</summary>
 /// <param name="Id">Stable id; what <see cref="BuilderStep.ActionId"/> holds.</param>
@@ -376,6 +381,16 @@ public sealed record DraftSaveResult(string? FileName, IReadOnlyList<DraftProble
 /// at. Worth a line in the UI when non-zero.
 /// </param>
 public sealed record DraftLoadResult(BuilderDraft? Draft, string? Problem, int AdvancedSteps);
+
+/// <summary>A ready-made automation to start from. Its hotkey is empty.</summary>
+/// <param name="Description">What it does, and what is left to fill in.</param>
+/// <param name="Draft">Open this in the builder as a new automation.</param>
+public sealed record BuilderExample(string Description, BuilderDraft Draft);
+
+/// <summary>What to offer for a path that hotkeys can't use yet.</summary>
+/// <param name="Folder">The folder to ask about.</param>
+/// <param name="Problem">Why it can't be allowed, phrased for the user, or null if it can.</param>
+public sealed record FolderOffer(string Folder, string? Problem);
 
 /// <summary>The "Maximum steps per automation" setting.</summary>
 /// <param name="Value">The current setting.</param>
@@ -566,6 +581,29 @@ public interface IDashboardHost : IDraftTester
     /// outside them is refused.
     /// </summary>
     IReadOnlyList<string> AllowedRoots();
+
+    /// <summary>
+    /// The folder to offer to allow, for a file or folder that hotkeys can't use yet. Null if there is
+    /// nothing to offer: the path is not complete, or can be used already.
+    /// </summary>
+    FolderOffer? FolderToAllow(string path);
+
+    /// <summary>Folders the user has allowed besides their own.</summary>
+    IReadOnlyList<string> AddedFolders();
+
+    /// <summary>
+    /// Let hotkeys use a folder and everything in it. Call only when the user has said yes to this
+    /// folder by name.
+    /// </summary>
+    /// <returns>Null on success, or the reason it was refused.</returns>
+    string? AllowFolder(string folder);
+
+    /// <summary>Stop hotkeys using a folder that was allowed.</summary>
+    /// <returns>Null on success, or the reason it was refused.</returns>
+    string? RemoveFolder(string folder);
+
+    /// <summary>Ready-made automations to start from.</summary>
+    IReadOnlyList<BuilderExample> Examples();
 
     /// <summary>
     /// Compile and validate a draft without saving it, for the live preview and inline errors.

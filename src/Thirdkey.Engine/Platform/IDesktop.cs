@@ -30,6 +30,8 @@ public interface IDesktop
     IClipboard Clipboard { get; }
 
     IPrompts Prompts { get; }
+
+    IShell Shell { get; }
 }
 
 /// <summary>A window the engine has located.</summary>
@@ -66,6 +68,12 @@ public enum InputHazard
 
     /// <summary>Foreground is a terminal, where typed or pasted text is a command.</summary>
     Terminal,
+
+    /// <summary>Foreground is the Run box, Start or Windows search, which run what is typed.</summary>
+    CommandBox,
+
+    /// <summary>Focus is in File Explorer's address bar, which also runs what is typed.</summary>
+    AddressBar,
 
     /// <summary>
     /// The window that was going to receive this input is no longer the one in front.
@@ -199,6 +207,21 @@ public interface IInput
     ValueTask SendAppCommandAsync(AppCommand command, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Wait briefly for the user to let go of Ctrl, Alt, Shift and Win. False if they did not.
+    /// </summary>
+    /// <remarks>
+    /// A hotkey starts running while the fingers that pressed it are still down. Without this a step
+    /// that presses Ctrl+V after Ctrl+Alt+N reaches the app as Ctrl+Alt+V, and typed text arrives as
+    /// shortcuts. Called before the guard, so that the guard still sees the window as it is when the
+    /// input is sent.
+    /// <para>
+    /// Not released for them. The hotkey's letter is still down too, and without its modifiers it
+    /// would repeat into the app as text.
+    /// </para>
+    /// </remarks>
+    ValueTask<bool> WaitForModifiersAsync(CancellationToken cancellationToken);
+
+    /// <summary>
     /// Release every modifier this process is holding down.
     /// </summary>
     /// <remarks>
@@ -246,4 +269,25 @@ public interface IPrompts
     /// every run.
     /// </summary>
     ValueTask<bool> ConfirmAsync(string message, CancellationToken cancellationToken);
+}
+
+/// <summary>What the engine asks of Windows itself rather than of one app.</summary>
+public interface IShell
+{
+    /// <summary>Open a web address in the default browser.</summary>
+    /// <param name="address">Already checked by <c>WebAddress</c>, in the form that returns.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    ValueTask OpenWebAddressAsync(string address, CancellationToken cancellationToken);
+
+    /// <summary>Make a picture the desktop background on every screen.</summary>
+    ValueTask SetWallpaperAsync(string path, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Show the next picture of the desktop slideshow, returning false if the background is not a
+    /// slideshow.
+    /// </summary>
+    ValueTask<bool> NextWallpaperAsync(CancellationToken cancellationToken);
+
+    /// <summary>Lock the PC.</summary>
+    ValueTask LockAsync(CancellationToken cancellationToken);
 }

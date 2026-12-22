@@ -21,6 +21,8 @@ CATEGORIES = [
                    "close_window", "wait_for_window"]),
     ("Input",     ["send_keys", "type_text", "send_appcommand"]),
     ("Files",     ["list_directories", "list_files", "path_exists", "open_path"]),
+    ("Web",       ["open_url"]),
+    ("Desktop",   ["set_wallpaper", "next_wallpaper", "lock_pc"]),
     ("Clipboard", ["set_clipboard", "get_clipboard"]),
     ("Prompts",   ["show_picker", "show_input", "notify"]),
     ("Control",   ["wait", "abort", "if", "foreach"]),

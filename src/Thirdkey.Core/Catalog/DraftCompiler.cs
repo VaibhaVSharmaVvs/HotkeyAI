@@ -301,6 +301,36 @@ public static class DraftCompiler
                 + "could never finish. Shorten or remove a Wait step."));
         }
 
+        // Pressing its own hotkey cannot do anything: it is already running.
+        for (var index = 0; index < steps.Count; index++)
+        {
+            if (steps[index] is CatalogStep { CatalogId: "press_keys" } press
+                && press.Values?.GetValueOrDefault("keys") is { } pressed
+                && KeyPress.Parse(pressed) is { } chord
+                && chord.ToHashSet().SetEquals(hotkey))
+            {
+                errors.Add(new(index, "keys", "These keys are this automation's own hotkey. Choose different ones."));
+            }
+        }
+
+        // The engine refuses these at run time (CommandBox), so the step could never work.
+        var opener = actions.FindIndex(a => a is SendKeysAction keys && CommandBox.IsOpenedBy(keys.Keys));
+
+        foreach (var index in Enumerable.Range(0, actions.Count)
+            .Where(i => opener >= 0 && i > opener && owners[i].Step != owners[opener].Step)
+            .Where(i => actions[i] is TypeTextAction
+                || (actions[i] is SendKeysAction later && !TerminalInput.IsWindowChord(later.Keys)))
+            .Select(i => owners[i].Step)
+            .Distinct()
+            .Where(i => steps[i] is CatalogStep))
+        {
+            errors.Add(new(
+                index,
+                null,
+                $"Step {owners[opener].Step + 1} opens Start, search or the Run box. A hotkey can't type, paste or "
+                + "press keys after that, because the text could run as a command. Remove one of the two steps."));
+        }
+
         variables.AddRange(draft.ExtraVariables ?? []);
 
         var plan = new Automation
@@ -713,19 +743,32 @@ public static class DraftCompiler
                 // (open_app_with_path) is not a field the validator knows to treat as a path. No
                 // roots means no path is allowed (PolicyOptions.AllowedRoots), the same answer the
                 // validator and the run-time guard give.
-                if (policy.AllowedRoots.Count == 0)
+                var roots = policy.Roots;
+
+                if (roots.Count == 0)
                 {
                     return (text, "No folders are allowed for automations on this machine, so a path "
                                   + "cannot be used here.");
                 }
 
-                if (!policy.AllowedRoots.Any(root => WindowsPath.IsUnder(text, root)))
+                if (!roots.Any(root => WindowsPath.IsUnder(text, root)))
                 {
-                    return (text, $"{text} is outside the folders automations may use ("
-                                  + string.Join(", ", policy.AllowedRoots) + ").");
+                    return (text, "Hotkeys aren't allowed to use this folder yet.");
                 }
 
-                return (text, null);
+                return field.IsPicture && !Pictures.IsPicture(text)
+                    ? (text, Pictures.Refusal)
+                    : (text, null);
+
+            case FieldKind.Keys:
+                if (KeyPress.Parse(text) is not { } keys)
+                {
+                    return (text, "Choose the keys to press again.");
+                }
+
+                return KeyPress.Problem(keys) is { } unusable
+                    ? (KeyPress.Format(keys), unusable)
+                    : (KeyPress.Format(keys), null);
 
             case FieldKind.Url:
                 return IsWebAddress(text)
@@ -763,10 +806,22 @@ public static class DraftCompiler
                     _ => (text, "Must be true or false."),
                 };
 
+            case FieldKind.Text when field.IsTyped && text.Any(char.IsControl):
+                // A line break types as Enter, which sends a chat message or runs a command.
+                return (text, "Typed text has to fit on one line. Use Paste a snippet for more, or add a "
+                              + "Press keys step for Enter.");
+
+            case FieldKind.Text when field.IsTyped && text.Length > TypedTextLimit:
+                return (text, $"Typing this would take too long. Use up to {TypedTextLimit} characters, or "
+                              + "Paste a snippet.");
+
             default:
                 return (text, null);
         }
     }
+
+    /// <summary>Longest text a step types. At the engine's pace that is about ten seconds.</summary>
+    private const int TypedTextLimit = 1000;
 
     /// <summary>
     /// A character Windows refuses anywhere in a path, described for the user, or null. A colon is
@@ -798,18 +853,8 @@ public static class DraftCompiler
         return null;
     }
 
-    /// <summary>An absolute http or https address with a host and no whitespace.</summary>
-    /// <remarks>
-    /// The address is passed to the browser as one argument, so whitespace or a leading dash could
-    /// otherwise be read as a browser flag; requiring the scheme rules out both.
-    /// </remarks>
-    public static bool IsWebAddress(string? text) =>
-        !string.IsNullOrWhiteSpace(text)
-        && !text.Any(char.IsWhiteSpace)
-        && Uri.TryCreate(text, UriKind.Absolute, out var uri)
-        && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
-        && uri.Host.Length > 0
-        && text.StartsWith(uri.Scheme + "://", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether a web address can be opened. <see cref="WebAddress"/> has the rule.</summary>
+    public static bool IsWebAddress(string? text) => WebAddress.IsAllowed(text);
 
     /// <summary>Map a validator pointer back to the step and field that produced it.</summary>
     private static (int? Step, string? Field) Place(

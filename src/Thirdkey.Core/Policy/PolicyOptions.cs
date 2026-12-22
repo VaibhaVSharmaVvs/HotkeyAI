@@ -18,6 +18,15 @@ public sealed record PolicyOptions
     /// </remarks>
     public IReadOnlyList<string> AllowedRoots { get; init; } = [];
 
+    /// <summary>
+    /// Folders the user has allowed besides <see cref="AllowedRoots"/>. A plan may open, list and
+    /// check files there, but not start a program from there.
+    /// </summary>
+    public IAllowedFolders AddedFolders { get; init; } = AllowedFolderList.Empty;
+
+    /// <summary>Everywhere a plan may open, list or check files.</summary>
+    public IReadOnlyList<string> Roots => [.. AllowedRoots, .. AddedFolders.All];
+
     /// <summary>Logical application names that resolve.</summary>
     public IReadOnlySet<string> KnownApps { get; init; } = AppRegistry.KnownApps;
 

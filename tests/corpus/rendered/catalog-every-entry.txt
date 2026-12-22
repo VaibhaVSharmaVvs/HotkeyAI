@@ -2,7 +2,7 @@ Builder: every catalog action
 One step per builder catalog entry, compiled by DraftCompiler. Pins what each entry compiles to and how it previews; regenerate it only when an entry's version is bumped.
 
 Hotkey     Ctrl + Shift + F9
-Variables  s9_folders: pathList, s9_chosen: path, s18_text: text
+Variables  s10_folders: pathList, s10_chosen: path, s21_text: text
 
 Steps
   1. [s1] Launch notepad
@@ -20,46 +20,58 @@ Steps
       (unverified)
   7. [s6] Minimize the window with process "Notepad"
       (unverified)
-  8. [s7] Open C:\Corpus\Downloads with its default application
+  8. [s7] Move the window with process "chrome" to left half
       (unverified)
-  9. [s8] Open C:\Corpus\notes\today.md with its default application
+  9. [s8] Open C:\Corpus\Downloads with its default application
       (unverified)
-  10. [s9] List folders in C:\Corpus\repos (depth 1) into ${s9_folders}
+  10. [s9] Open C:\Corpus\notes\today.md with its default application
       (unverified)
-  11. [s9b] Ask the user to pick from ${s9_folders} into ${s9_chosen} — "Open which folder?"
+  11. [s10] List folders in C:\Corpus\repos (depth 1) into ${s10_folders}
       (unverified)
-  12. [s9c] Launch vscode with ${s9_chosen}
+  12. [s10b] Ask the user to pick from ${s10_folders} into ${s10_chosen} — "Open which folder?"
+      (unverified)
+  13. [s10c] Launch vscode with ${s10_chosen}
       (verified) process "Code" is running within 15000 ms
-  13. [s10] Launch chrome with https://example.com/
+  14. [s11] Launch chrome with https://example.com/
       (verified) process "chrome" is running within 15000 ms
-  14. [s11] Send the system media play pause command
+  15. [s12] Send the system media play pause command
       (unverified)
-  15. [s12] Send the system media next track command
+  16. [s13] Send the system media next track command
       (unverified)
-  16. [s13] Send the system media previous track command
+  17. [s14] Send the system media previous track command
       (unverified)
-  17. [s14] Send the system volume up command
+  18. [s15] Send the system volume up command
       (unverified)
-  18. [s15] Send the system volume down command
+  19. [s16] Send the system volume down command
       (unverified)
-  19. [s16] Send the system volume mute command
+  20. [s17] Send the system volume mute command
       (unverified)
-  20. [s17] Copy 22 characters to the clipboard (shown below)
+  21. [s18] Copy 22 characters to the clipboard (shown below)
       text (22 characters):
       | Kind regards,
       | The team
       ! This text contains newlines or shell characters. Typed into a terminal it would run as commands.
       (verified) the clipboard equals "Kind regards,
 The team"
-  21. [s17b] Press Ctrl + V in the focused window
+  22. [s18b] Press Ctrl + V in the focused window
       (unverified)
-  22. [s18] Prompt the user: "Ticket number?" into ${s18_text}
+  23. [s19] Type "Typed by a step." into the focused window
       (unverified)
-  23. [s18b] Type "${s18_text}" into the focused window
+  24. [s20] Press Ctrl + Enter in the focused window
       (unverified)
-  24. [s19] Show a info toast: "All steps ran."
+  25. [s21] Prompt the user: "Ticket number?" into ${s21_text}
       (unverified)
-  25. [s20] Wait 500 ms
+  26. [s21b] Type "${s21_text}" into the focused window
+      (unverified)
+  27. [s22] Show a info toast: "All steps ran."
+      (unverified)
+  28. [s23] Set the desktop background to C:\Corpus\Pictures\hills.jpg
+      (unverified)
+  29. [s24] Show the next picture in the desktop background slideshow
+      (unverified)
+  30. [s25] Lock the PC
+      (unverified)
+  31. [s26] Wait 500 ms
 
-7 of 25 actions are checked after running.
+7 of 31 actions are checked after running.
 Those marked unverified run too, but Thirdkey can't tell whether they worked.

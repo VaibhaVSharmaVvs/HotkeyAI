@@ -11,6 +11,7 @@ internal static partial class Native
     internal const int SW_RESTORE = 9;
     internal const uint WM_CLOSE = 0x0010;
 
+    internal const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
     internal const uint KEYEVENTF_KEYUP = 0x0002;
     internal const uint KEYEVENTF_UNICODE = 0x0004;
     internal const uint INPUT_KEYBOARD = 1;
@@ -44,6 +45,19 @@ internal static partial class Native
 
     [LibraryImport("user32.dll", EntryPoint = "GetClassNameW", StringMarshalling = StringMarshalling.Utf16)]
     internal static partial int GetClassName(nint window, [Out] char[] text, int max);
+
+    /// <summary>The window a control sits in, or the desktop at the top.</summary>
+    [LibraryImport("user32.dll")]
+    internal static partial nint GetAncestor(nint window, uint which);
+
+    internal const uint GA_PARENT = 1;
+
+    /// <summary>A dialog's control by id, or 0.</summary>
+    [LibraryImport("user32.dll")]
+    internal static partial nint GetDlgItem(nint dialog, int id);
+
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial nint FindWindowEx(nint parent, nint after, string? className, string? title);
 
     [LibraryImport("user32.dll")]
     internal static partial uint GetWindowThreadProcessId(nint window, out uint processId);
@@ -218,6 +232,10 @@ internal static partial class Native
 
     [LibraryImport("user32.dll")]
     internal static partial short GetAsyncKeyState(int key);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool LockWorkStation();
 
     // ------------------------------- real paths -------------------------------
 

@@ -50,8 +50,8 @@ public sealed class SchemaConformanceTests
         // Guards against a primitive being added to both sides but not to docs/capabilities.md
         // or the examples — those have their own gates, but a surprising count here is the
         // first sign something grew without a decision.
-        Assert.Equal(25, DslSchema.ActionTypes().Count);
-        Assert.Equal(25, RecordDiscriminators().Count);
+        Assert.Equal(29, DslSchema.ActionTypes().Count);
+        Assert.Equal(29, RecordDiscriminators().Count);
     }
 
     [Fact]

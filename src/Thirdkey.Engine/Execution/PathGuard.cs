@@ -19,9 +19,23 @@ namespace Thirdkey.Engine.Execution;
 /// would mean reading or executing exactly what the boundary exists to prevent.
 /// </para>
 /// </remarks>
-public sealed class PathGuard(IReadOnlyList<string> allowedRoots, IRealPath? realPath = null)
+/// <param name="allowedRoots">Folders a plan may use for anything, starting programs included.</param>
+/// <param name="realPath">Follows links, or null to judge paths by their text alone.</param>
+/// <param name="addedFolders">
+/// Folders the user allowed for files, read again on every check so that removing one takes effect at
+/// once. Programs may not be started from them.
+/// </param>
+public sealed class PathGuard(
+    IReadOnlyList<string> allowedRoots, IRealPath? realPath = null, IAllowedFolders? addedFolders = null)
 {
-    private readonly IReadOnlyList<string> roots = allowedRoots ?? [];
+    private readonly IReadOnlyList<string> launchRoots = allowedRoots ?? [];
+
+    /// <summary>The guard for a policy.</summary>
+    public static PathGuard For(PolicyOptions policy, IRealPath? realPath = null)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        return new(policy.AllowedRoots, realPath, policy.AddedFolders);
+    }
 
     /// <summary>Whether a resolved path may be touched.</summary>
     /// <param name="path">The path after interpolation.</param>
@@ -49,7 +63,20 @@ public sealed class PathGuard(IReadOnlyList<string> allowedRoots, IRealPath? rea
     /// Separating them makes that impossible to get backwards by accident.
     /// </para>
     /// </remarks>
-    public bool IsAllowed(string path, string display, out string reason)
+    public bool IsAllowed(string path, string display, out string reason) =>
+        Check(path, display, [.. launchRoots, .. addedFolders?.All ?? []], out reason);
+
+    /// <summary>
+    /// Whether a program may be started from a resolved path. Stricter than
+    /// <see cref="IsAllowed(string, string, out string)"/>: folders the user added don't count.
+    /// </summary>
+    /// <param name="path">The path after interpolation.</param>
+    /// <param name="display">The same path, safe to log.</param>
+    /// <param name="reason">Why it was refused, when it was.</param>
+    public bool MayLaunch(string path, string display, out string reason) =>
+        Check(path, display, launchRoots, out reason);
+
+    private bool Check(string path, string display, IReadOnlyList<string> roots, out string reason)
     {
         if (string.IsNullOrWhiteSpace(path))
         {

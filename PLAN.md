@@ -95,12 +95,16 @@ Before merging:
 
 **Outcome:** at least 8 of the 10 jobs those five people ask for can be built in the form.
 
-- [ ] Add actions the engine already supports: snap a window to half a screen or another monitor,
+- [x] Add actions the engine already supports: snap a window to half a screen or another monitor,
       press a key combination, type fixed text.
-- [ ] Add new engine actions: open in the default browser, change wallpaper, next wallpaper in the
+- [x] Add new engine actions: open in the default browser, change wallpaper, next wallpaper in the
       Windows slideshow, lock the PC.
-- [ ] Let a person allow another folder or drive. Today files must be inside their user folder.
-- [ ] Duplicate a hotkey, and offer ready-made examples to start from.
+- [x] Let a person allow another folder or drive, besides their user folder. **Changes safety
+      control 2.**
+- [x] Duplicate a hotkey, and offer ready-made examples to start from.
+- [ ] Run the manual cases for these on Windows 11. The wallpaper and lock actions, a second screen,
+      and holding the hotkey while a step types cannot be tested anywhere else.
+- [ ] Check the list against what the five people in Goal 1 ask for.
 
 Later, only if users ask: hotkeys that work in one chosen app, export and backup, groups in the
 list, screenshots, brightness, saving clipboard text to a file.
@@ -201,16 +205,20 @@ Requirements, not polish. Code comments refer to these by number, so do not renu
 1. **Panic key and caps.** Ctrl+Alt+Shift+Esc stops the running automation and releases held keys.
    A run is limited to 200 actions and 120 seconds.
 2. **Only known actions.** Unknown actions and fields are refused. There is no shell action. An
-   app must be a known name, one the person picked on this PC, or sit under an allowed folder, and
+   app must be a known name, one the person picked on this PC, or sit in the user folder, and
    `open_path` refuses anything Windows executes, such as `.exe`, `.bat`, `.ps1`, `.lnk` and `.url`.
    Shells, terminals and script hosts open as a plain window but accept no commands, and known apps
    accept only listed options (`LaunchArguments.cs`). Any other program, picked or named by path,
    still accepts any arguments. Paths and arguments built from variables are checked again at run
-   time.
+   time. Files must be in the user folder or one the person has [allowed](#letting-people-allow-another-folder).
+   `open_url` takes only `http` and `https` addresses, and `set_wallpaper` only pictures.
 3. **Sensitive-window guard.** Before and during typing, refuse a Windows permission prompt, a
-   credential prompt, a password field, an elevated window or a terminal (`TerminalInput.cs`). In
-   a terminal, only key presses that switch or arrange windows are sent. Terminals are recognised
-   by window class and program name; one built into another app, such as an editor, is not. Typing
+   credential prompt, a password field, an elevated window, a terminal (`TerminalInput.cs`), or the
+   Run box, Start and Windows search (`CommandBox.cs`). In the last two groups, only key presses
+   that switch or arrange windows are sent. After a hotkey opens the Run box, Start or search, it
+   sends no other input for the rest of that run. In File Explorer's address bar, typing, pasting and
+   Enter are refused; renaming files and searching a folder are not affected. Terminals are recognised by window class and
+   program name; one built into another app, such as an editor, is not. Typing
    also stops if the front window changes. The password check covers Win32 and WinForms only. It
    does **not** see password fields in browsers, Electron or WPF apps.
 4. **Nothing runs unapproved.** Approval is tied to the exact content of the file and stored under
@@ -228,6 +236,23 @@ Requirements, not polish. Code comments refer to these by number, so do not renu
    be shown to the person first, with paths and window titles removed by default. Logs still hold
    window titles and picked paths, so treat a log as private before sharing it. Logs are kept for
    14 days and capped at 8 MB a file.
+
+### Letting people allow another folder
+
+This widens which files a hotkey can use, so it is part of control 2:
+
+- The person allows a folder by name, from the form or in Settings, after a question that says every
+  hotkey will be able to use it. Nothing in a plan can add one. The list is encrypted for their
+  Windows account, and one that cannot be read allows nothing.
+- It covers opening, listing and checking files and using a picture as the background. A program
+  still cannot be started from there by its path, and `open_path` still refuses anything Windows
+  executes.
+- Refused: network folders and drives, Windows, installed programs, other accounts' files, and any
+  folder or drive that contains one of those. So another drive can be allowed whole, but the one
+  Windows is on cannot.
+- A link inside an allowed folder that leads out of it is refused at run time.
+- Removing a folder takes effect at once. A hotkey that opens something there in a chosen app keeps
+  working until it is edited, because an app's arguments are not checked when it runs.
 
 ### Letting people pick any app
 

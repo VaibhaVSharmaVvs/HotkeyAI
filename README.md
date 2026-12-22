@@ -18,7 +18,7 @@ start this one. Your hotkeys, approvals and start-at-login setting come with you
 
 | | |
 |---|---|
-| ✅ | The engine: 25 actions, checks that each step worked, and all the safety controls |
+| ✅ | The engine: 29 actions, checks that each step worked, and all the safety controls |
 | ✅ | The form: hotkey, steps, live preview, save with approval, and editing (on `feature/action-builder`) |
 | ✅ | Version history with compare and restore, test runs, start at login |
 | ✅ | A command line: `validate`, `explain`, `schema`, `apps`, `run`, `list`, `approve`, `autostart` |

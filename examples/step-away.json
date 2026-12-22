@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "name": "Step Away",
+  "description": "Moves the desktop slideshow on, then locks the PC.",
+  "trigger": {
+    "type": "hotkey",
+    "keys": ["CTRL", "ALT", "L"]
+  },
+  "variables": [],
+  "actions": [
+    {
+      "id": "s1",
+      "type": "next_wallpaper",
+      "comment": "Only for show, so a background that isn't a slideshow must not stop the lock.",
+      "onError": "continue"
+    },
+    { "id": "s2", "type": "lock_pc" }
+  ]
+}
