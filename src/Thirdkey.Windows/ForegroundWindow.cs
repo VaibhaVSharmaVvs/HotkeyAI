@@ -14,6 +14,50 @@ public static class ForegroundWindow
     public static nint Current() => Native.GetForegroundWindow();
 
     /// <summary>
+    /// If this app owns the foreground, hand it to the window the user was in before.
+    /// </summary>
+    /// <remarks>
+    /// Minimising our window normally does that already. This is for when it does not, because a
+    /// step that types into "the current window" must never find this app there.
+    /// </remarks>
+    public static void LeaveThisApp()
+    {
+        if (!IsOurs(Current()))
+        {
+            return;
+        }
+
+        // Front to back, so the first is the one the user was last in.
+        var next = WindowsWindows.Candidates()
+            .Select(w => w.Handle)
+            .FirstOrDefault(w => !IsOurs(w) && !Native.IsIconic(w));
+
+        Force(next);
+    }
+
+    private static bool IsOurs(nint window)
+    {
+        if (window == 0)
+        {
+            return false;
+        }
+
+        _ = Native.GetWindowThreadProcessId(window, out var process);
+        return process == (uint)Environment.ProcessId;
+    }
+
+    /// <summary>Choose whether a window may take the foreground when it is shown or clicked.</summary>
+    public static void AllowActivation(nint window, bool allow)
+    {
+        var style = Native.GetWindowLongPtr(window, Native.GWL_EXSTYLE);
+
+        Native.SetWindowLongPtr(
+            window,
+            Native.GWL_EXSTYLE,
+            allow ? style & ~(nint)Native.WS_EX_NOACTIVATE : style | Native.WS_EX_NOACTIVATE);
+    }
+
+    /// <summary>
     /// Bring a window forward, falling back to input-queue attachment when Windows refuses.
     /// </summary>
     /// <returns>True if the window owns the foreground afterwards.</returns>

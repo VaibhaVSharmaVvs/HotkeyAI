@@ -22,7 +22,8 @@ start this one. Your hotkeys, approvals and start-at-login setting come with you
 | ✅ | The form: hotkey, steps, live preview, save with approval, and editing (on `feature/action-builder`) |
 | ✅ | Version history with compare and restore, test runs, start at login |
 | ✅ | A command line: `validate`, `explain`, `schema`, `apps`, `run`, `list`, `approve`, `autostart` |
-| ⬜ | Delete a hotkey, open any installed app, test before saving |
+| ✅ | Test a workflow once before saving it |
+| ⬜ | Delete a hotkey, open any installed app |
 | ⬜ | Describe a hotkey in text and let AI fill in the form, with your own API key |
 | ⬜ | An installer and a public release |
 

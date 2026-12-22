@@ -1,14 +1,14 @@
-using System.Collections.Concurrent;
 using Thirdkey.Core.Dsl;
-using Thirdkey.Engine.Execution;
-using Thirdkey.Ui;
 
-namespace Thirdkey.Agent;
+namespace Thirdkey.Engine.Execution;
 
 /// <summary>What happened when a run was asked for.</summary>
-/// <param name="Record">The run, or null if it never started.</param>
+/// <param name="Result">The run, or null if it never started or the engine itself broke.</param>
 /// <param name="Refusal">Why it did not start, or null if it did.</param>
-public sealed record RunAttempt(RunRecord? Record, string? Refusal);
+/// <param name="Stopped">
+/// Whether a person stopped it, with the panic key or a Stop button, rather than a step failing.
+/// </param>
+public sealed record RunAttempt(ExecutionResult? Result, string? Refusal, bool Stopped = false);
 
 /// <summary>
 /// The one place an automation is executed.
@@ -22,11 +22,22 @@ public sealed record RunAttempt(RunRecord? Record, string? Refusal);
 /// It also means a test run is a real run. Nothing is stubbed or dry: the whole value of watching
 /// one comes from it being the same execution the hotkey performs.
 /// </para>
+/// <para>
+/// In the engine rather than the agent so that safety control 1 is tested on Linux CI with the rest.
+/// </para>
 /// </remarks>
-internal sealed class AutomationRunner(
+/// <param name="executor">What runs the plan.</param>
+/// <param name="logLine">Writes one log line.</param>
+/// <param name="logRaw">Writes a transcript to the log, verbatim.</param>
+/// <param name="finished">Told the name and result of every run of a saved automation.</param>
+public sealed class AutomationRunner(
     PlanExecutor executor,
-    ConcurrentDictionary<string, RunRecord> lastRuns)
+    Action<string> logLine,
+    Action<string> logRaw,
+    Action<string, ExecutionResult>? finished = null)
 {
+    internal const string BusyRefusal = "Another automation is still running.";
+
     private int running;
 
     /// <summary>
@@ -57,11 +68,11 @@ internal sealed class AutomationRunner(
 
         if (source is null)
         {
-            AgentLog.Line("[panic] nothing is running.");
+            logLine("[panic] nothing is running.");
             return;
         }
 
-        AgentLog.Line("[panic] stopping the running automation.");
+        logLine("[panic] stopping the running automation.");
 
         try
         {
@@ -84,26 +95,29 @@ internal sealed class AutomationRunner(
     /// An extra cancellation, such as a Stop button. The panic key applies regardless, so no
     /// caller can produce a run that cannot be stopped from the keyboard.
     /// </param>
+    /// <param name="remember">
+    /// False for an unsaved draft: it has no file yet, so its run must not be reported as the last
+    /// run of one.
+    /// </param>
     public async Task<RunAttempt> RunAsync(
         string name,
         Automation plan,
         string how,
         IRunObserver? observer = null,
+        bool remember = true,
         CancellationToken stop = default)
     {
         // One at a time. Two automations racing for the foreground window would produce results
         // neither plan describes, and the logs would interleave into nonsense.
         if (Interlocked.CompareExchange(ref running, 1, 0) != 0)
         {
-            AgentLog.Line($"[{name}] ignored — another automation is still running.");
-            return new RunAttempt(null, "Another automation is still running.");
+            logLine($"[{name}] ignored — another automation is still running.");
+            return new RunAttempt(null, BusyRefusal);
         }
 
         try
         {
-            return new RunAttempt(
-                await ExecuteAsync(name, plan, how, observer, stop).ConfigureAwait(false),
-                null);
+            return await ExecuteAsync(name, plan, how, observer, remember, stop).ConfigureAwait(false);
         }
         finally
         {
@@ -111,15 +125,16 @@ internal sealed class AutomationRunner(
         }
     }
 
-    private async Task<RunRecord?> ExecuteAsync(
+    private async Task<RunAttempt> ExecuteAsync(
         string name,
         Automation plan,
         string how,
         IRunObserver? observer,
+        bool remember,
         CancellationToken stop)
     {
-        AgentLog.Line();
-        AgentLog.Line($"[{name}] {how}");
+        logLine("");
+        logLine($"[{name}] {how}");
 
         using var run = CancellationTokenSource.CreateLinkedTokenSource(stop);
 
@@ -142,25 +157,25 @@ internal sealed class AutomationRunner(
                         : "Stopped by the panic key.",
                     run.Token)
                 .ConfigureAwait(false);
-            var transcript = result.ToTranscript();
 
-            AgentLog.Raw(transcript);
+            logRaw(result.ToTranscript());
 
             // Recorded for a test run exactly as for a hotkey press. A run the user watched is the
             // best evidence a repair prompt can have, and it would be perverse to keep the one
             // they were not looking at instead.
-            var record = new RunRecord(
-                DateTimeOffset.Now, result.Succeeded, result.UnverifiedCount, transcript);
+            if (remember)
+            {
+                finished?.Invoke(name, result);
+            }
 
-            lastRuns[name] = record;
-            return record;
+            return new RunAttempt(result, null, !result.Succeeded && run.IsCancellationRequested);
         }
 #pragma warning disable CA1031 // A failing automation must never take the agent down.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            AgentLog.Line($"[{name}] the engine failed unexpectedly: {ex.Message}");
-            return null;
+            logLine($"[{name}] the engine failed unexpectedly: {ex.Message}");
+            return new RunAttempt(null, null);
         }
         finally
         {

@@ -16,8 +16,8 @@ namespace Thirdkey.Ui;
 /// <para>
 /// Steps appear as they start, so an automation that hangs shows <em>which</em> step it is hanging
 /// on rather than simply stopping. The run ends on what the engine could confirm; whether it did
-/// what the user meant is theirs to judge by watching, and Repair on the row is where they say
-/// it did not. The app no longer asks them to tick a box saying it works.
+/// what the user meant is theirs to judge by watching, so it asks, and only a yes clears the
+/// "Not tested" label.
 /// </para>
 /// <para>
 /// It is a real run against the real desktop, which is why it is gated on approval and why the
@@ -39,6 +39,9 @@ internal sealed class TestRunWindow : Window, IDisposable
 
     private string transcript = "";
     private bool finished;
+
+    /// <summary>The file as it was when the run started.</summary>
+    private string? before;
 
     /// <summary>Set once this window starts closing, so a late step cannot touch it.</summary>
     private bool closing;
@@ -157,6 +160,7 @@ internal sealed class TestRunWindow : Window, IDisposable
         var steps = new Progress<RunStep>(Add);
 
         TestRunResult result;
+        before = host.ReadCurrent(entry.FileName);
 
         try
         {
@@ -258,6 +262,11 @@ internal sealed class TestRunWindow : Window, IDisposable
         stop.Visibility = Visibility.Collapsed;
         done.Visibility = Visibility.Visible;
 
+        if (result.Succeeded && !cancellation.IsCancellationRequested)
+        {
+            Ask();
+        }
+
         if (cancellation.IsCancellationRequested)
         {
             caption.Text = "Stopped.";
@@ -284,6 +293,43 @@ internal sealed class TestRunWindow : Window, IDisposable
             caption.Text = "Finished, and every step was checked.";
             caption.Foreground = Palette.Good;
         }
+    }
+
+    /// <summary>Only the user can say it did the right thing, so ask, and record a yes or a no.</summary>
+    private void Ask()
+    {
+        var question = new StackPanel { Orientation = Orientation.Horizontal };
+        var ask = Fluent.Caption("Did it do what you wanted?");
+        ask.VerticalAlignment = VerticalAlignment.Center;
+        ask.Margin = new Thickness(0, 0, 12, 0);
+        question.Children.Add(ask);
+
+        void Answer(bool worked)
+        {
+            // The mark is about the version that ran, so not if the file changed meanwhile.
+            var same = before is not null && host.ReadCurrent(entry.FileName) == before;
+
+            if (worked && same)
+            {
+                host.SetHealth(entry.FileName, HealthState.Works, null);
+            }
+            else if (!worked && entry.Health == HealthState.Works)
+            {
+                host.SetHealth(entry.FileName, HealthState.Untested, null);
+            }
+
+            question.Visibility = Visibility.Collapsed;
+            caption.Text = !worked ? "Not marked as tested. Use Edit to change its steps."
+                : same ? "Marked as tested."
+                : "Not marked as tested: the file changed while it ran.";
+            caption.Foreground = Palette.Text;
+        }
+
+        question.Children.Add(Fluent.TextButton(
+            "Yes", () => Answer(worked: true)));
+        question.Children.Add(Fluent.TextButton(
+            "No", () => Answer(worked: false)));
+        done.Children.Insert(0, question);
     }
 
     private void CopyTranscript()

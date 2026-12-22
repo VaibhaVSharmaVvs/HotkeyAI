@@ -379,7 +379,7 @@ internal sealed class VerifyBadge : StackPanel
                 "The app checks part of this step after it runs, but not all of it."),
             StepCheck.Unverified => (Fluent.Info, "Can't be checked", Palette.Muted,
                 "The app runs this step but can't tell whether it worked — there is nothing it "
-                + "can look at afterwards. Use Test run to see for yourself."),
+                + "can look at afterwards. Use Test to see for yourself."),
             _ => ((string?)null, (string?)null, (Brush)Palette.Muted, (string?)null),
         };
 

@@ -558,7 +558,13 @@ public sealed class DashboardWindow : Window
 
         var said = entry.LastRun is { Length: > 0 } run
             ? char.ToUpperInvariant(run[0]) + run[1..]
-            : "Hasn't run yet";
+            : entry.Health == HealthState.Works ? "Tested" : "Hasn't run yet";
+
+        // The user's word, not the engine's: they have not yet said this version does what they want.
+        if (entry.Health == HealthState.Untested)
+        {
+            said += " · Not tested";
+        }
 
         var line = new StackPanel { Orientation = Orientation.Horizontal };
         line.Children.Add(new TextBlock
@@ -569,7 +575,7 @@ public sealed class DashboardWindow : Window
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
 
-        return (line, entry.IsEnabled ? "On" : "Off");
+        return (line, (entry.IsEnabled ? "On" : "Off") + (entry.Health == HealthState.Untested ? ", not tested" : ""));
     }
 
     /// <summary>Ease a surface to a new colour rather than swapping it.</summary>
@@ -1359,6 +1365,13 @@ public sealed class DashboardWindow : Window
     /// <summary>Closing with unsaved builder changes asks first, like Back does.</summary>
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        // A run is going, or a save. Its own window has the Stop button.
+        if (builder is { IsBusy: true })
+        {
+            e.Cancel = true;
+            return;
+        }
+
         if (closeConfirmed || builder is not { IsDirty: true } open)
         {
             builder?.ReleaseCapture();

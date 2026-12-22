@@ -95,6 +95,12 @@ internal static partial class Native
     [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     internal static partial nint GetWindowLongPtr(nint window, int index);
 
+    internal const int GWL_EXSTYLE = -20;
+    internal const int WS_EX_NOACTIVATE = 0x08000000;
+
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    internal static partial nint SetWindowLongPtr(nint window, int index, nint value);
+
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SetForegroundWindow(nint window);
