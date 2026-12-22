@@ -79,7 +79,7 @@ public sealed class WpfPrompts : IPrompts
     /// The agent hosts these windows in its own process, and that process owns every hotkey and
     /// the panic key. An unhandled exception on the UI thread would therefore take the whole
     /// automation system down because a prompt failed to draw — which is precisely the coupling
-    /// PLAN.md's two-process split exists to avoid, and the reason it has to be paid for here
+    /// the two-process split (docs/decisions.md) exists to avoid, and the reason it has to be paid for here
     /// instead. Not hypothetical: WPF's caret needed culture data that invariant globalization
     /// refused to provide, and the first run of the picker killed the process outright.
     /// <para>

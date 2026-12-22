@@ -9,7 +9,7 @@ namespace HotkeyAI.Engine.Tests;
 /// Save-is-approval for the builder, and trust-on-first-use for everything else.
 /// </summary>
 /// <remarks>
-/// docs/direction-user-first.md §5 and its risk table: saving from the in-app form approves exactly
+/// PLAN.md control 4: saving from the in-app form approves exactly
 /// what it wrote, and must not become a path around the gate — a file arriving any other way, or a
 /// builder-saved file changed afterwards, stays inert until a person approves it.
 /// </remarks>

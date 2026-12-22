@@ -798,7 +798,7 @@ internal sealed class DashboardHost(
     /// <remarks>
     /// Only approved ones. Saving from the builder approves what it saves, so opening a dropped,
     /// never-reviewed file here and pressing Save would turn the builder into a way around
-    /// trust-on-first-use — the risk the direction doc names. A plan has to pass the ordinary
+    /// trust-on-first-use — the risk PLAN.md control 4 guards against. A plan has to pass the ordinary
     /// approval once before the builder will touch it.
     /// </remarks>
     public DraftLoadResult LoadDraft(string fileName)

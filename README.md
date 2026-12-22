@@ -2,48 +2,29 @@
 
 # Hotkey AI
 
-Press a hotkey, run an automation. The automation is a validated JSON plan you can read before
-it executes, version, and roll back — not generated code.
+Press a hotkey, and Windows does a small job for you. Build it in a form: pick a hotkey, add steps
+such as "Open Spotify" and "Play", then save. No scripting.
 
-Windows only. Personal project. See **[PLAN.md](PLAN.md)** for the design and phasing,
-**[Concept.txt](Concept.txt)** for the original product concept, and **[CLAUDE.md](CLAUDE.md)**
-if you're authoring automations.
+Windows only, and still in development: there is no installer yet, so you build it from source.
 
-**Next:** a user-first, AI-assisted direction and a new name are proposed in
-**[docs/direction-user-first.md](docs/direction-user-first.md)** and **[docs/brand.md](docs/brand.md)**.
+- **[PLAN.md](PLAN.md)**: what is being built next, and the safety controls
+- **[docs/decisions.md](docs/decisions.md)**: why it works the way it does
+- **[CLAUDE.md](CLAUDE.md)**: how to work in this repository and write automations by hand
 
 ## Status
 
-**V1 is a working MVP** — tagged [`v1.0.0`](../../releases/tag/v1.0.0). A hotkey fires a
-validated plan, the engine runs and verifies it, and the agent sits in the tray. Every one of the
-25 primitives has executed against Win32 on a real desktop.
-
 | | |
 |---|---|
-| ✅ | DSL schema — 25 primitives, hand-authored, validated, no `$ref` cycles |
-| ✅ | Eight reference automations, **100% action-type coverage** |
-| ✅ | Schema checks + generated `docs/capabilities.md`, gated in CI |
-| ✅ | `HotkeyAI.Core` — 25 records, schema validator, bidirectional conformance test |
-| ✅ | `HotkeyAI.Core` — policy layer (bounds, allowed roots, variable dataflow) |
-| ✅ | `HotkeyAI.Core` — fuzzy ranking and the authoring prompt, both unit tested |
-| ✅ | `HotkeyAI.Engine` — executor, observer, safety controls, all 25 primitives |
-| ✅ | `HotkeyAI.Engine` — store with the trust-on-first-use gate and enable/disable |
-| ✅ | `HotkeyAI.Windows` — Win32 `IDesktop`: processes, windows, input, files, clipboard |
-| ✅ | `HotkeyAI.Windows` — hotkey pump with `MOD_NOREPEAT` and honest failure reporting |
-| ✅ | `HotkeyAI.Windows` — DPAPI approvals, autostart, monitor and foreground helpers |
-| ✅ | `HotkeyAI.Ui` — picker, input, confirm and toast overlays |
-| ✅ | `HotkeyAI.Ui` — tray icon and menu, and the dashboard |
-| ✅ | User verdicts — mark an automation as working or not, bound to its content |
-| ✅ | Version history and a diff view — every change reviewable, and reversible |
-| ✅ | `HotkeyAI.Agent` — tray host, panic key, single-instance guard, daily log |
-| ✅ | `HotkeyAI.Agent` — autostart at login, and hotkey registration history |
-| ✅ | `HotkeyAI.Cli` — `validate`, `explain`, `schema`, `apps`, `run`, `list`, `approve`, `autostart` |
-| ✅ | Hotkey capture in the dashboard, with a live availability check |
-| ✅ | Folder watcher — a plan dropped in the folder is noticed and surfaced for review |
-| ⬜ | `HotkeyAI.Cli` — `import` / `logs` |
-| ⬜ | V2 — the in-app API planner |
+| ✅ | The engine: 25 actions, checks that each step worked, and all the safety controls |
+| ✅ | The form: hotkey, steps, live preview, save with approval, and editing (on `feature/action-builder`) |
+| ✅ | Version history with compare and restore, test runs, start at login |
+| ✅ | A command line: `validate`, `explain`, `schema`, `apps`, `run`, `list`, `approve`, `autostart` |
+| ⬜ | Delete a hotkey, open any installed app, test before saving |
+| ⬜ | Describe a hotkey in text and let AI fill in the form, with your own API key |
+| ⬜ | An installer and a public release |
 
-See **[Known gaps](PLAN.md#known-gaps-at-v1)** for what is missing and why it matters.
+Under the form, each hotkey is a JSON file you can read, version and restore. You can also write
+one by hand.
 
 Author, inspect and run automations:
 
@@ -72,8 +53,8 @@ $app = "$env:LOCALAPPDATA\HotkeyAI\app"
 The agent appears in the notification area. Windows 11 hides new tray icons behind the chevron —
 drag it onto the taskbar to pin it. Left-click opens the dashboard; right-click gives the menu.
 
-Nothing runs until you have read the plan and approved it. Approval is granted against the
-file's contents, so editing an automation makes it inert again until you re-approve. Switching an
+Nothing runs until you have approved it. Saving in the form asks for approval. A file that arrives
+any other way, or is changed outside the app, does nothing until you review it. Switching an
 automation off is separate and does not withdraw approval.
 
 ## How it works
@@ -83,8 +64,8 @@ hotkey pressed
       ↓
   validated plan  ──►  executor  ──►  observer: did the postcondition hold?
       ↑                                     │
-  authored in Claude Code                    ├─ yes → done
-  against schema/                           └─ no  → failure report → repair
+  built in the form,                         ├─ yes → done
+  or written by hand                         └─ no  → failure report → repair
 ```
 
 Three ideas carry the design:
@@ -95,11 +76,8 @@ Three ideas carry the design:
 2. **There is an execution hierarchy.** Native API → app CLI → UI Automation → synthetic
    input. `launch_process("Code.exe", path)` beats twelve simulated UI steps, and play/pause is
    a media-key press the shell routes to whoever owns playback — no window to find at all.
-3. **AI is out of the hot path.** Planning happens once per automation; execution is pure
-   engine. Cost and latency never scale with how often you press the key.
-
-V1 has no in-app planner — automations are authored in Claude Code against the schema. V2 adds
-an API planner using that same schema for structured output.
+3. **AI is optional, and never runs anything.** When it is added, it will fill in the form once.
+   Pressing the hotkey never calls it.
 
 ## Getting started
 
@@ -148,5 +126,5 @@ than to run both. Not knowing AutoHotkey is the reason this exists.
 
 This app registers global hotkeys, synthesises keyboard input, and spawns processes — which is
 also what a keylogger does. Expect Defender or any EDR to flag it. That's a correct signal about
-the *capability*, not a false positive to dismiss, and it's a reason to read the safety controls
-in `PLAN.md` before trusting an automation you didn't author.
+the *capability*, not a false positive to dismiss, and it's a reason to read the [safety controls](PLAN.md#safety-controls)
+before trusting an automation you didn't author.

@@ -55,7 +55,7 @@ Supply exactly one of: `app`, `path`.
 
 ### `terminate_process`
 
-Close a running process. This is a destructive action: the application prompts the user for confirmation the first time an automation uses it. Prefer close_window, which lets the app save state and shut down cleanly.
+Close a running process. This is a destructive action: the application prompts the user for confirmation on every run. Prefer close_window, which lets the app save state and shut down cleanly.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

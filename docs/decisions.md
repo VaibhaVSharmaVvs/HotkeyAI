@@ -1,0 +1,133 @@
+# Decisions and why
+
+The reasons behind the design, kept so that nobody undoes one by accident. The plan is in
+[PLAN.md](../PLAN.md). Observations about Windows itself are in
+[spike-findings.md](spike-findings.md).
+
+## How it is built
+
+**A hotkey runs a plan, never generated code.** A plan is JSON that the app validates, shows in
+words, compares, versions and restores. A generated script would allow none of that.
+
+**The schema is the contract.** `schema/hotkeyai-dsl-v1.schema.json` is written by hand. The C#
+records are held to it by a test in both directions, and `docs/capabilities.md` is generated from
+it. Its descriptions are read by AI, so write them for a reader who has never seen the format.
+
+**Limits live in two places.** The schema holds only what AI structured output can express. Number
+ranges, allowed folders, variable use and nesting are checked in `Core`'s policy layer.
+
+**Three levels of nesting, on purpose.** A condition or loop may hold one more, and that one holds
+plain actions only. This keeps the schema free of cycles, which structured output rejects, and
+keeps every plan possible to analyse. The language has no memory between runs for the same reason.
+
+**The most reliable method first.** Native call, then app arguments, then keystrokes. Keystrokes
+cannot reach elevated windows.
+
+**An action catalog sits between the form and the plan.** Each catalog entry compiles to ordinary
+actions with the right checks and timeouts. Nothing runs a catalog entry directly, so there is no
+second engine and no way round the safety controls.
+
+- Each compiled step carries an `origin` note saying which form step made it. If the actions no
+  longer match, the form shows an advanced step. It never guesses.
+- Changing what an entry compiles to needs a new version. A saved plan is never rewritten
+  silently, because the saved version is what the person approved.
+- The step limit in Settings (default 10, 1 to 50) counts form steps. Lowering it never stops an
+  existing hotkey. The engine's 200-action cap is separate and fixed.
+
+**Two processes were planned; overlays run in the agent.** The picker, input, confirm and toast
+windows are part of a run, so starting another process for each would add delay and a new way to
+hang. The cost is that a crash there could take the hotkeys down, so `WpfPrompts` catches errors
+and treats them as "cancelled".
+
+**`Core` and `Engine` have no Windows code.** That is what lets the safety controls be tested on
+Linux in CI.
+
+**Version history is a folder of files, not a database.** It holds twenty small files per hotkey.
+Snapshots are taken on load, so edits made in a text editor are kept too.
+
+**The regression corpus holds 40 to 60 plans.** Fewer cannot cover the combinations, and more
+cannot be read by a person.
+
+## Trust and approval
+
+**Unsigned files are loaded switched off, not refused.** Refusing them would block every plan
+written by hand. Running them would let any program add a hotkey.
+
+**Saving from the builder approves; nothing else does.** Asking people to approve their own form
+twice teaches them to click through. The save prompt has no default button, so a stray Enter
+cannot approve.
+
+**An unapproved file cannot be opened for editing.** It must be reviewed first. An early design
+would have let saving approve it. The code refuses, and that should stay.
+
+**Changing only the hotkey in the app keeps the approval.** The app made that edit and knows
+nothing else changed. Restoring an old version does need approval again.
+
+**The folder watcher can only ask.** A dropped file is noticed and offered for review. It never
+runs on its own.
+
+**Closing an app asks every time.** A remembered yes would apply to different unsaved work.
+
+**The engine can check effects, not intent.** It can see that a window appeared, not that it was
+the right one. "Unverified" is the engine's word about one step. "Tested" is the person's word
+about the whole hotkey, is tied to the exact version, and never decides whether it may run.
+
+**A test run is a real run.** A dry run would miss the failures worth finding, which only happen
+against real windows.
+
+## Hotkeys on Windows
+
+**Expect to be the only hotkey manager.** Windows gives a combination to whoever asks first and
+never says who holds it. Suggest a free one instead of trying to explain.
+
+**All hotkeys pause while one is being captured,** including the panic key. Otherwise a taken
+combination would run its automation instead of reaching the capture box. Never start a run during
+capture.
+
+**Some conflicts cannot be detected.** A combination held by another app's keyboard hook looks
+free and then never fires.
+
+**Start at login uses the per-user Run key.** Scheduled tasks need administrator rights. The Run
+key also shows in Task Manager, where people look for software like this.
+
+## Words and accessibility in the app
+
+- Say **hotkey**, never "trigger" or "combination". Keep engine words away from the user:
+  primitive, postcondition, expect, argv, plan, catalog.
+- Labels ask a question: "Which app?", not "Target".
+- Put each error under the field that caused it. Nothing important goes below the fold.
+- Show only actions that work today. No "coming soon".
+- Text contrast is at least 4.5:1 and input borders at least 3:1. Click targets are at least 24 px
+  high. Everything works from the keyboard, and nothing loops or pulses.
+- On a step card, the move and remove buttons come last in the tab order.
+
+## Renaming the app
+
+No name is chosen. "AI" in the name is misleading, because the app works without it. Candidates
+were Keywright, Keyflow, Chordal, Onpress, Lever and Cue. None has been checked for availability.
+
+Most of a rename is mechanical. Three parts are not:
+
+1. **Data folder** (`AgentPaths.cs`, `%LOCALAPPDATA%\HotkeyAI`): move it on first start, and check
+   its permissions afterwards. Otherwise the user's hotkeys seem to vanish.
+2. **Approval key** (`DpapiApprovalStorage.cs`, `"HotkeyAI.approvals.v1"`): **do not change it.**
+   Nobody sees it, and changing it cancels every approval.
+3. **Start at login** (`Autostart.cs`, `"Hotkey AI"`): remove the old entry and add the new one
+   together, or two copies start and fight over the hotkeys.
+
+Done when a PC with approved hotkeys upgrades and every one is still approved, still works, and
+starts at login once.
+
+The icon needs replacing too. Its gradients blur at 16 px in the tray. The new one should be flat,
+work in one colour on light and dark taskbars, and be checked at 100% and 150% scaling.
+
+## Known limits
+
+- Typing into an elevated window is refused. That it would otherwise fail silently was never
+  observed.
+- Multi-monitor moves have been run on one display only.
+- `work-environment.json` rearranges windows that are already open. That is intended, but can
+  surprise people.
+- `hotkeyai import` and `hotkeyai logs` are stubs.
+- Saving clipboard text to a file is not supported. If added, it must ask before overwriting and
+  must never write to the automations folder, or a plan could rewrite itself past approval.

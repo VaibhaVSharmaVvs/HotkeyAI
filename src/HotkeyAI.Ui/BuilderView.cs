@@ -1107,7 +1107,7 @@ internal sealed class BuilderView : Grid
 
         var draft = Draft();
 
-        // Saving from the builder approves the automation (direction doc §5), so say so before it
+        // Saving from the builder approves the automation (PLAN.md control 4), so say so before it
         // happens, not after. Only asked when the draft would actually save: a draft with problems
         // goes straight to SaveDraft, which reports them, rather than asking the user to approve
         // something that is then refused.

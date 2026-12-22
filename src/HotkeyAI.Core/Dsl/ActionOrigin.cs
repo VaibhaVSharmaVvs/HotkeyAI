@@ -9,7 +9,7 @@ namespace HotkeyAI.Core.Dsl;
 /// <para>
 /// Non-executing bookkeeping. The executor, the policy validator and <see cref="PlanRenderer"/>
 /// all ignore it: it exists only so the in-app builder can reopen a saved automation as the form
-/// it was built from (<c>docs/direction-user-first.md</c> §4, point 3).
+/// it was built from (<c>docs/decisions.md</c>).
 /// </para>
 /// <para>
 /// Written on the <b>first</b> primitive of each builder step only; the primitives that follow it

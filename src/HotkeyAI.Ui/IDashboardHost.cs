@@ -107,7 +107,7 @@ public sealed record TestRunResult(
 public sealed record HotkeyAvailability(bool CanBind, string Message);
 
 // ------------------------------------------------------------------------------------------
-// The automation builder: hotkey + an ordered list of steps (docs/direction-user-first.md §3–5).
+// The automation builder: hotkey + an ordered list of steps (docs/decisions.md).
 // These records describe the form and carry what the user typed; they deliberately expose no DSL
 // beyond the key names a hotkey is made of. Advanced steps carry their raw JSON as an opaque
 // string, because showing and editing it as JSON is the whole of what the form does with them.
@@ -509,7 +509,7 @@ public interface IDashboardHost
     /// <param name="replacingFileName">The automation being edited, or null to create one.</param>
     /// <remarks>
     /// Saving from the builder approves the automation: the user built and read it here, so it is
-    /// live as soon as it saves (direction doc §5). Every other way in still needs approving.
+    /// live as soon as it saves (PLAN.md control 4). Every other way in still needs approving.
     /// Also refuses a hotkey another automation already uses.
     /// </remarks>
     DraftSaveResult SaveDraft(BuilderDraft draft, string? replacingFileName);

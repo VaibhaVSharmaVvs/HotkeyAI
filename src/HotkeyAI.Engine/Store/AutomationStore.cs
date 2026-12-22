@@ -171,7 +171,7 @@ public sealed class AutomationStore(
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Save-is-approval, builder path only</b> (<c>docs/direction-user-first.md</c> §5). The user
+    /// <b>Save-is-approval, builder path only</b> (<c>PLAN.md</c> control 4). The user
     /// has just built and read this automation in the app's own form, with its preview beside it,
     /// so signing it on save is honest; asking them to approve their own form a second time would
     /// train exactly the click-through that makes the approval prompt worthless. This is a change
