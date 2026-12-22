@@ -104,7 +104,7 @@ public sealed partial class PlanExecutor(
             // transcript.
             run.Stop(Describe(describeCancellation), null);
             Log(run, null, "abort", StepOutcome.Aborted, Verification.None,
-                "Run cancelled; held modifier keys released.");
+                RunFailure.Cancelled);
         }
 #pragma warning disable CA1031 // A plan must never take the agent down with it.
         catch (Exception ex)

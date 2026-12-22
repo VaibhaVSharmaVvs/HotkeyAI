@@ -14,13 +14,11 @@ namespace Thirdkey.Ui;
 /// <summary>What the builder hands back to the dashboard.</summary>
 /// <param name="Back">Leave to the list. Only called once leaving is confirmed.</param>
 /// <param name="Saved">It saved: the file name, the name and the hotkey it saved with.</param>
-/// <param name="Describe">
-/// Open "Describe it with AI"; true to land on the paste box. Carries the hotkey set so far.
-/// </param>
+/// <param name="Paste">Open "Paste a plan". The draft stays, to come back to.</param>
 internal sealed record BuilderExits(
     Action Back,
     Action<string, string, IReadOnlyList<KeyName>> Saved,
-    Action<bool, IReadOnlyList<KeyName>?> Describe);
+    Action Paste);
 
 /// <summary>
 /// The builder: name, hotkey, and an ordered list of steps, with a live preview.
@@ -236,8 +234,7 @@ internal sealed class BuilderView : Grid
         form.Children.Add(addRow);
 
         var links = new StackPanel { Margin = new Thickness(0, 18, 0, 0) };
-        links.Children.Add(LinkLine("Rather describe it in words?", "Describe it with AI…", () => Describe(paste: false)));
-        links.Children.Add(LinkLine("Have a plan from Claude Code?", "Paste a plan…", () => Describe(paste: true)));
+        links.Children.Add(LinkLine("Advanced: have a plan as JSON?", "Paste a plan…", PastePlan));
         form.Children.Add(links);
 
         // ---- preview
@@ -368,8 +365,15 @@ internal sealed class BuilderView : Grid
     internal void FocusStart() => Dispatcher.BeginInvoke(
         new Action(() => nameBox.Focus()), DispatcherPriority.Input);
 
-    /// <summary>Open "Describe it with AI" with the hotkey set so far, keeping this draft.</summary>
-    internal void DescribeWithAi() => Describe(paste: false);
+    /// <summary>Say why the user was brought here, above the form.</summary>
+    internal void ShowNotice(string message)
+    {
+        var banner = Fluent.Banner(error: true, out var lines);
+        banner.Margin = new Thickness(0, 0, 0, 10);
+        lines.Children.Add(Fluent.BannerLine(message));
+        infoBanners.Children.Clear();
+        infoBanners.Children.Add(banner);
+    }
 
     /// <summary>Give every hotkey back if the hotkey field is listening.</summary>
     internal void ReleaseCapture() => chord.StopListening();
@@ -473,7 +477,8 @@ internal sealed class BuilderView : Grid
 
         var text = Fluent.Body(
             $"Saving approves \u201c{name}\u201d. From now on, pressing {keys} runs its {steps} "
-            + $"without asking first. {after}");
+            + $"without asking first. {after}"
+            + (chord.Availability is { IsWarning: true } taken ? $"\n\n{taken.Message}" : ""));
         text.Margin = new Thickness(0, 12, 0, 0);
 
         Window? window = null;
@@ -731,10 +736,10 @@ internal sealed class BuilderView : Grid
         }
     }
 
-    private void Describe(bool paste)
+    private void PastePlan()
     {
         chord.StopListening();
-        exits.Describe(paste, chord.Chord);
+        exits.Paste();
     }
 
     // ------------------------------------------------------------------ preview and errors

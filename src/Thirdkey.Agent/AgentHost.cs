@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using Thirdkey.Core;
@@ -179,6 +180,9 @@ public static class AgentHost
         // Every execution goes through here, whether a key started it or the dashboard did.
         var runner = new AutomationRunner(executor, lastRuns);
 
+        // Opens an automation where it can be fixed. Set once the dashboard's host exists.
+        Action<string> fix = _ => { };
+
         host.Pressed += name =>
         {
             if (string.Equals(name, "__panic", StringComparison.Ordinal))
@@ -197,7 +201,7 @@ public static class AgentHost
                 }
             }
 
-            _ = Task.Run(() => runner.RunAsync(name, plan, "triggered"));
+            _ = Task.Run(() => RunFromHotkeyAsync(runner, policy, name, plan, lastRuns, fix));
         };
 
         var live = registrations.Values.Count(r => r.Registered);
@@ -232,6 +236,8 @@ public static class AgentHost
             desktop.Resolver,
             new JsonSettingsStorage(AgentPaths.Settings, AgentLog.Line));
 
+        fix = fileName => DashboardWindow.OpenToFix(dashboard, fileName);
+
         using var tray = await TrayIcon.ShowAsync(
             Tooltip(loaded.Count, live),
             () => Menu(store, runnable, dashboard, Rebind, runner, quit),
@@ -250,6 +256,7 @@ public static class AgentHost
             AgentLog.Line();
             AgentLog.Line("The automations folder changed.");
             Rebind();
+            DashboardWindow.RefreshOpen();
 
             // Said out loud, because the whole point is to shorten the gap between saving a plan
             // and being asked about it. Anything new stays inert until it is approved, so this
@@ -294,6 +301,56 @@ public static class AgentHost
     }
 
     // ---------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Run an automation because its hotkey was pressed, and say so if it does not finish.
+    /// </summary>
+    /// <remarks>
+    /// Someone who pressed a key has no window open and no reason to read a log. Without a message
+    /// a failed run looks the same as a hotkey that was never pressed.
+    /// </remarks>
+    private static async Task RunFromHotkeyAsync(
+        AutomationRunner runner,
+        PolicyOptions policy,
+        string name,
+        Automation plan,
+        ConcurrentDictionary<string, RunRecord> lastRuns,
+        Action<string> fix)
+    {
+        try
+        {
+            var watcher = new RunFailure.Watcher(plan, policy);
+            var attempt = await runner.RunAsync(name, plan, "triggered", watcher).ConfigureAwait(false);
+
+            if (attempt.Refusal is not null)
+            {
+                RunNotice.Show(
+                    $"{plan.Name} didn't start",
+                    "Thirdkey is still running the last hotkey. Ctrl+Alt+Shift+Esc stops it.");
+                return;
+            }
+
+            if (attempt.Record?.Succeeded != true && !watcher.EndedByPerson)
+            {
+                var problem = watcher.Failure().ToString();
+
+                if (attempt.Record is { } record)
+                {
+                    lastRuns[name] = record with { Problem = problem };
+                }
+
+                RunNotice.Show($"{plan.Name} didn't finish", problem, "Fix it", () => fix(name));
+            }
+
+            DashboardWindow.RefreshOpen();
+        }
+#pragma warning disable CA1031 // Nothing awaits this, so an exception here would vanish.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            AgentLog.Line($"[{name}] reporting the run failed: {ex}");
+        }
+    }
 
     private static IReadOnlyList<TrayCommand> Menu(
         AutomationStore store,

@@ -38,6 +38,7 @@ internal sealed class ChordField : Border
     private readonly KeyDisplay display = new();
     private readonly TextBlock verdict;
     private readonly Button trigger;
+    private readonly StackPanel suggestion = new() { Margin = new Thickness(-4, 2, 0, 0) };
 
     private IDisposable? suspension;
     private bool listening;
@@ -90,6 +91,7 @@ internal sealed class ChordField : Border
         var stack = new StackPanel();
         stack.Children.Add(row);
         stack.Children.Add(verdict);
+        stack.Children.Add(suggestion);
 
         Child = stack;
         Background = Brushes.Transparent;
@@ -133,6 +135,7 @@ internal sealed class ChordField : Border
         display.ShowText("None", Palette.Muted);
         verdict.Text = IdleHelp;
         verdict.Foreground = Palette.Muted;
+        suggestion.Children.Clear();
         trigger.Content = "Set hotkey";
         UpdateName();
     }
@@ -168,6 +171,7 @@ internal sealed class ChordField : Border
 
         listening = true;
         suspension = host.SuspendHotkeys();
+        suggestion.Children.Clear();
 
         trigger.Content = "Listening…";
         display.ShowText("Press now", Palette.AccentText);
@@ -275,8 +279,31 @@ internal sealed class ChordField : Border
     private void ShowVerdict(HotkeyAvailability availability)
     {
         verdict.Text = availability.Message;
-        verdict.Foreground = availability.CanBind ? Palette.Good : Palette.Danger;
+        verdict.Foreground = availability switch
+        {
+            { CanBind: false } => Palette.Danger,
+            { IsWarning: true } => Palette.Warning,
+            _ => Palette.Good,
+        };
         display.Ink = availability.CanBind ? Palette.Text : Palette.Danger;
+
+        suggestion.Children.Clear();
+
+        if (availability.Suggestion is { } free)
+        {
+            var use = Fluent.LinkButton(
+                $"Use {PlanRenderer.DescribeTrigger(new Thirdkey.Core.Dsl.Trigger { Keys = free })}",
+                () =>
+                {
+                    SetChord(free);
+                    Changed?.Invoke();
+
+                    // The link goes with the warning, so focus needs somewhere to land.
+                    trigger.Focus();
+                });
+            use.HorizontalAlignment = HorizontalAlignment.Left;
+            suggestion.Children.Add(use);
+        }
     }
 
     /// <summary>Keep the button's accessible name saying what is set, not just "Change".</summary>

@@ -53,10 +53,14 @@ behind the behaviour are in [`docs/decisions.md`](../decisions.md).
 | BLD-LIST-01 | P1 | 3+ automations: approved and on, approved and off, pending | Open the dashboard from the tray | Title is **Automations**. Every existing row, keycap, toggle, status dot, expand/collapse and verdict tick looks and works as before. Search placeholder reads **Search by name or hotkey** |
 | BLD-LIST-02 | P1 | Empty automations folder | Open the dashboard | **No automations yet. Choose New automation to build your first one.** No reference to anything "below" |
 | BLD-LIST-03 | P1 | List focused | Press Ctrl+N. Then go back and click **New automation** | Both open the builder in New mode |
-| BLD-LIST-04 | P1 | An approved automation | Expand its row | **Edit** is the first button, before Review, Test run, Repair and History. Its tooltip is *Change its name, hotkey or steps* |
+| BLD-LIST-04 | P1 | An approved automation | Expand its row | **Edit** is the first button, then Test run, Repair, History and Delete. Its tooltip is *Change its name, hotkey or steps* |
 | BLD-LIST-05 | P2 | Any row | Hover the keycap, then the toggle in both states | Tooltips: **Change this hotkey**, **On — pressing the hotkey runs it**, **Off — the hotkey does nothing**. "Combination" appears nowhere |
 | BLD-LIST-06 | P1 | — | Click **Settings** in the toolbar | Settings dialog opens with *Maximum steps per automation* |
 | BLD-LIST-07 | P2 | 20+ automations | Search by part of a name, then by a hotkey ("ctrl shift p") | Same matching and ranking as before the change |
+| BLD-LIST-08 | P0 | An approved automation that is on | Expand it, press **Delete**, then press its hotkey | The row goes at once and the hotkey does nothing. A bar reads **… deleted.** with **Undo**, which has focus |
+| BLD-LIST-09 | P0 | BLD-LIST-08, with the automation switched off or marked as not working first | Press **Undo** | It comes back exactly as it was: approval, switch and History. One that was waiting for review is still waiting |
+| BLD-LIST-10 | P1 | BLD-LIST-08 | Create a new automation with the same name, then press **Undo** | Undo refuses and the new one is untouched. The new one was on and did not take over the old one's state |
+| BLD-LIST-11 | P1 | Dashboard open | Delete a plan file in Explorer | The row goes within about a second, without Reload |
 
 ## B. New automation, including Spotify
 
@@ -135,6 +139,8 @@ appears **under that field** and that the step badge turns red.
 | BLD-HK-04 | P1 | — | Press a key the capture cannot map (a media key) | **That key can't be used in a hotkey. Try a letter, a number or F1–F12.** |
 | BLD-HK-05 | P0 | Start capturing a hotkey (hotkeys suspended) | Switch to another window. Then click Back. Then press the panic key | Capture ends on focus loss and when leaving the view. The panic key works again as soon as capture ends |
 | BLD-HK-06 | P1 | Editing an approved automation | Without saving, press its hotkey from another app | The **saved** version runs. The helper text says so |
+| BLD-HK-07 | P0 | — | Set Ctrl+C, then V, X, Z, S and A, in the form and by clicking the keys in the list | Each shows an amber warning naming what is lost, and **Use Ctrl + Alt + …**, which sets a free combination. It can still be saved, and the form's approval box repeats the warning |
+| BLD-HK-08 | P1 | A pasted plan that uses Ctrl+C | Press **Review** | The same warning shows above the plan |
 
 ## H. Advanced steps
 
@@ -154,7 +160,7 @@ appears **under that field** and that the step badge turns red.
 | ID | Pri | Preconditions | Steps | Expected |
 |---|---|---|---|---|
 | BLD-APR-01 | P0 | — | Save a new automation from the builder | It runs on its hotkey straight away, with no Review prompt. The log reads *Created … in the builder; approved on save.* |
-| BLD-APR-02 | P0 | — | Use **Describe it with AI… › Paste a plan…** to save a plan | Saved **pending**. It does not run until approved in the list (trust on first use is unchanged) |
+| BLD-APR-02 | P0 | — | Use **Advanced: have a plan as JSON? › Paste a plan…** to save a plan | Saved **pending**. It does not run until approved in the list (trust on first use is unchanged) |
 | BLD-APR-03 | P0 | — | Copy a valid plan into the automations folder in Explorer (the folder watcher path). Then copy a builder-saved file under a new name | Both appear **pending** and do not run until approved, including the byte-identical copy |
 | BLD-APR-04 | P0 | A pending (never approved) automation | Expand it and press Edit | Refused: *Review and approve this automation first…*. The builder does not open (see implementation note 1) |
 | BLD-APR-05 | P0 | A builder-saved automation | Change it in a text editor | It shows as changed and stops running until it is approved again |
@@ -182,6 +188,10 @@ appears **under that field** and that the step badge turns red.
 | BLD-RUN-03 | P0 | During a test run of BLD-NEW-02, press the panic key (Ctrl+Alt+Shift+Esc) while the Wait step runs | The run stops within about 100 ms. No further step runs. The result reads stopped |
 | BLD-RUN-04 | P0 | Start a hotkey capture, then try to start a test run | The run is impossible while hotkeys are suspended |
 | BLD-RUN-05 | P0 | Save an automation with *Close an app* (Notepad) and run it | The per-run confirmation overlay still appears. Approval on save does not skip it |
+| BLD-RUN-06 | P0 | An automation that opens an app you do not have. Press its hotkey while typing in another app | A message in the corner names the step and the reason, with **Fix it** and **Dismiss**. Typing is not interrupted, and clicking **Dismiss** does not take focus. It goes after about 12 seconds, but not while the pointer is on it |
+| BLD-RUN-07 | P1 | BLD-RUN-06, with the dashboard open, then closed | The open list says **Didn't finish** at once. **Fix it** opens the automation in the form with the reason at the top. With unsaved changes in another automation, it asks first |
+| BLD-RUN-08 | P1 | Cancel a picker or a question, decline to close an app, or press the panic key | No failure message: you chose to stop it |
+| BLD-RUN-09 | P2 | Press a second hotkey while one is still running | A message says the last hotkey is still running and how to stop it |
 
 ## L. Keyboard only
 

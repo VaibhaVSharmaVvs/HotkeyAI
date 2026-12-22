@@ -51,16 +51,16 @@ change and delete it, with no help.
 
 Do first, in this order:
 
-- [ ] **Delete a hotkey.** Add Delete beside Edit, with a confirmation or Undo. The hotkey stops
+- [x] **Delete a hotkey.** Add Delete beside Edit, with a confirmation or Undo. The hotkey stops
       and the row goes at once.
-- [ ] **Warn before taking a common shortcut** such as Ctrl+C, V, X, Z, S or A, and suggest a free
+- [x] **Warn before taking a common shortcut** such as Ctrl+C, V, X, Z, S or A, and suggest a free
       one. Today Ctrl+C is shown as "available" and saves.
-- [ ] **Say when a hotkey fails.** Show a short message with the reason and a button to fix it,
+- [x] **Say when a hotkey fails.** Show a short message with the reason and a button to fix it,
       and update the open list straight away. Today it only writes to a log.
 - [ ] **Open any app.** List the apps installed on the PC and add Browse. Today the form knows 15.
       See [the safety note](#letting-people-pick-any-app).
 - [ ] **Test before saving.** Build the flow in [Testing before saving](#testing-before-saving).
-- [ ] **Hide "Describe it with AI"** until Goal 3. Today it copies a prompt that only works with
+- [x] **Hide "Describe it with AI"** until Goal 3. Today it copies a prompt that only works with
       this repository open. Keep "Paste a plan" for advanced users, and label it that way.
 - [ ] **Add automated tests for `AutomationRunner`:** the panic key and the one-run-at-a-time
       rule. They have none, and test-before-save builds on them.

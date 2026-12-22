@@ -18,8 +18,14 @@ public sealed class DashboardWindow : Window
 {
     private readonly IDashboardHost host;
     private readonly StackPanel list = new();
-    private readonly TextBox description = Field(minLines: 3);
-    private readonly TextBox pasted = Field(minLines: 6);
+    private readonly TextBox pasted = Field(minLines: 12);
+
+    /// <summary>"Music deleted. Undo", until it is used, dismissed or replaced by the next one.</summary>
+    /// <remarks>
+    /// Apart from the status line, which any later message overwrites: undo must not disappear
+    /// because someone flicked a switch.
+    /// </remarks>
+    private readonly StackPanel undo = new() { Margin = new Thickness(0, 8, 0, 0) };
 
     private readonly TextBlock status = new()
     {
@@ -49,14 +55,10 @@ public sealed class DashboardWindow : Window
 
     private Grid listView = new();
     private FrameworkElement newView = new Grid();
-    private ChordField? chord;
     private readonly Grid root = new();
 
     /// <summary>The builder, while one is open. One per visit; thrown away on leaving.</summary>
     private BuilderView? builder;
-
-    /// <summary>The paste view's caption under its title, and its scroller, for landing on paste.</summary>
-    private ScrollViewer? authoringScroller;
 
     /// <summary>Row cards by file name, from the last refresh, for scrolling to a saved one.</summary>
     private readonly Dictionary<string, Border> rowCards = new(StringComparer.OrdinalIgnoreCase);
@@ -114,8 +116,11 @@ public sealed class DashboardWindow : Window
         // Its own row. Everything this window says back to you arrived here — and while it lived
         // inside a collapsed expander at the bottom of a full list, every one of those messages
         // was scrolled out of sight.
-        Grid.SetRow(status, 2);
-        layout.Children.Add(status);
+        var footer = new StackPanel();
+        footer.Children.Add(undo);
+        footer.Children.Add(status);
+        Grid.SetRow(footer, 2);
+        layout.Children.Add(footer);
 
         // Two views in one window, not a panel unfolding from the bottom. Authoring a hotkey is a
         // task with its own several steps, and giving it the whole window says so — where an
@@ -136,17 +141,34 @@ public sealed class DashboardWindow : Window
 
         // Every hotkey comes back when the window stops being the one you are typing into, even
         // if focus never left the hotkey field.
-        Deactivated += (_, _) =>
-        {
-            builder?.ReleaseCapture();
-            chord?.StopListening();
-        };
+        Deactivated += (_, _) => builder?.ReleaseCapture();
 
         Closed += (_, _) => builder?.Detach();
     }
 
     /// <summary>Show the dashboard, or bring the existing one forward.</summary>
-    public static void Open(IDashboardHost host) => UiThread.Shared.Post(() =>
+    public static void Open(IDashboardHost host) => UiThread.Shared.Post(() => ShowWindow(host));
+
+    /// <summary>Show the dashboard with one automation open for changing, after a failed run.</summary>
+    public static void OpenToFix(IDashboardHost host, string fileName) =>
+        UiThread.Shared.Post(() => ShowWindow(host).Fix(fileName));
+
+    /// <summary>
+    /// Bring the open dashboard up to date, if there is one. Safe from any thread.
+    /// </summary>
+    /// <remarks>
+    /// For changes nobody made in this window: a hotkey ran, or a file came or went. The list used
+    /// to keep saying "Hasn't run yet" until something else refreshed it.
+    /// </remarks>
+    public static void RefreshOpen() => UiThread.Shared.Post(() =>
+    {
+        foreach (var window in OpenWindows.ToList())
+        {
+            window.Refresh();
+        }
+    });
+
+    private static DashboardWindow ShowWindow(IDashboardHost host)
     {
         // One window, not one per click on the tray menu. Two dashboards would show two views of
         // the same state and disagree the moment either was used.
@@ -159,7 +181,7 @@ public sealed class DashboardWindow : Window
             existing.Activate();
             Thirdkey.Windows.ForegroundWindow.Force(
                 new System.Windows.Interop.WindowInteropHelper(existing).Handle);
-            return;
+            return existing;
         }
 
         // Opened fresh, so take whatever light/dark and accent Windows has now.
@@ -174,7 +196,8 @@ public sealed class DashboardWindow : Window
         Thirdkey.Windows.ForegroundWindow.Force(
             new System.Windows.Interop.WindowInteropHelper(window).Handle);
         window.Activate();
-    });
+        return window;
+    }
 
     /// <summary>
     /// Tracks the open dashboard.
@@ -658,6 +681,18 @@ public sealed class DashboardWindow : Window
             });
         }
 
+        if (entry.LastProblem is { Length: > 0 } problem)
+        {
+            left.Children.Add(new TextBlock
+            {
+                Text = problem,
+                Foreground = Palette.Text,
+                FontSize = Fluent.Type.Caption,
+                Margin = new Thickness(0, left.Children.Count > 0 ? 4 : 0, 0, 0),
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
+
         // The complaint the user gave Repair last time, so they don't have to remember it.
         if (entry.HealthNote is { Length: > 0 } note)
         {
@@ -717,14 +752,81 @@ public sealed class DashboardWindow : Window
         var history = Fluent.IconButton(
             Fluent.History, "History", () => History(entry), null,
             "Earlier versions, and what restoring one would change");
-        history.Margin = new Thickness(0);
         actions.Children.Add(history);
+
+        // Last, so it is not where a hand already going for Edit lands. No question first: Undo
+        // puts everything back, and a prompt on every delete is one people stop reading.
+        var delete = Fluent.IconButton(
+            Fluent.Delete, "Delete", () => Delete(entry), Palette.Danger,
+            "Delete it and free its hotkey. You can undo this");
+        delete.Margin = new Thickness(0);
+        actions.Children.Add(delete);
 
         Grid.SetColumn(actions, 1);
         split.Children.Add(actions);
 
         panel.Children.Add(split);
         return panel;
+    }
+
+    private void Delete(DashboardEntry entry)
+    {
+        var result = host.Delete(entry.FileName);
+        expanded.Remove(entry.FileName);
+        Refresh();
+
+        if (result.Problem is { } problem)
+        {
+            Say(problem);
+            return;
+        }
+
+        Say("");
+        OfferUndo(entry, result.Undo!);
+    }
+
+    private void OfferUndo(DashboardEntry entry, Func<string?> putBack)
+    {
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var text = Fluent.BannerLine(entry.IsLive
+            ? $"{entry.Name} deleted. {entry.Chord} no longer runs it."
+            : $"{entry.Name} deleted.");
+        text.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(text);
+
+        var back = Fluent.TextButton("Undo", () =>
+        {
+            undo.Children.Clear();
+            var problem = putBack();
+            Refresh();
+            Say(problem ?? $"{entry.Name} is back.");
+
+            if (rowCards.TryGetValue(entry.FileName, out var card))
+            {
+                card.BringIntoView();
+            }
+        });
+        back.Margin = new Thickness(12, 0, 4, 0);
+        System.Windows.Automation.AutomationProperties.SetName(back, $"Undo deleting {entry.Name}");
+        Grid.SetColumn(back, 1);
+        row.Children.Add(back);
+
+        var dismiss = Fluent.GlyphButton(Fluent.Cross, "Dismiss", undo.Children.Clear);
+        Grid.SetColumn(dismiss, 2);
+        row.Children.Add(dismiss);
+
+        var bar = Fluent.Card(row);
+        bar.Padding = new Thickness(16, 8, 8, 8);
+        undo.Children.Clear();
+        undo.Children.Add(bar);
+
+        // The button that was pressed went with its row, so focus goes to what undoes it.
+        Dispatcher.BeginInvoke(
+            new Action(() => back.Focus()), System.Windows.Threading.DispatcherPriority.Input);
     }
 
     private void Toggle(DashboardEntry entry, bool enabled)
@@ -758,6 +860,14 @@ public sealed class DashboardWindow : Window
             + "a file someone dropped into the folder from running when you press a key.");
         lead.Margin = new Thickness(0, 8, 0, 0);
         top.Children.Add(lead);
+
+        if (entry.HotkeyWarning is { } takes)
+        {
+            var warning = Fluent.Caption(takes);
+            warning.Foreground = Palette.Warning;
+            warning.Margin = new Thickness(0, 8, 0, 0);
+            top.Children.Add(warning);
+        }
 
         Grid.SetRow(top, 0);
         layout.Children.Add(top);
@@ -1029,8 +1139,6 @@ public sealed class DashboardWindow : Window
 
     private Grid Authoring()
     {
-        chord = new ChordField(host);
-
         var page = new Grid { Margin = new Thickness(28, 20, 28, 16) };
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -1049,39 +1157,22 @@ public sealed class DashboardWindow : Window
         back.VerticalAlignment = VerticalAlignment.Center;
         top.Children.Add(back);
 
-        top.Children.Add(Fluent.Title("Describe it with AI"));
+        top.Children.Add(Fluent.Title("Paste a plan"));
 
         var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
         top.Margin = new Thickness(0, 0, 0, 8);
         heading.Children.Add(top);
         heading.Children.Add(Fluent.Caption(
-            "AI writes a plan from your description. You paste it back here, and you approve it "
-            + "in the list before it can run."));
+            "For advanced users. A plan is an automation written as JSON, by hand or with a tool of "
+            + "your own. It can't run until you review it in the list."));
 
         Grid.SetRow(heading, 0);
         page.Children.Add(heading);
 
         var form = new StackPanel();
 
-        form.Children.Add(Step(1, "Describe what it should do"));
-        form.Children.Add(description);
-
-        form.Children.Add(Step(2, "Choose the hotkey"));
-        form.Children.Add(chord);
-
-        var prompt = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Margin = new Thickness(0, 14, 0, 0),
-        };
-
-        prompt.Children.Add(Fluent.IconButton(
-            Fluent.Read, "Copy prompt for Claude Code", CopyPrompt, Palette.AccentText,
-            "Copy a prompt describing this, with the schema and the rules"));
-
-        form.Children.Add(prompt);
-
-        form.Children.Add(Step(3, "Paste the plan it gives you"));
+        System.Windows.Automation.AutomationProperties.SetName(pasted, "Plan, as JSON");
+        pasted.Margin = new Thickness(0, 14, 0, 0);
         form.Children.Add(pasted);
 
         var actions = new StackPanel
@@ -1111,51 +1202,92 @@ public sealed class DashboardWindow : Window
         scroller.Resources.Add(typeof(ScrollBar), Fluent.SlimScrollBar());
         Grid.SetRow(scroller, 1);
         page.Children.Add(scroller);
-        authoringScroller = scroller;
 
         return page;
     }
 
-    /// <summary>A numbered step label. The three steps are a real sequence, so they are numbered.</summary>
-    private static StackPanel Step(int number, string text)
-    {
-        var row = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Margin = new Thickness(0, 18, 0, 8),
-        };
-
-        row.Children.Add(new Border
-        {
-            Width = 22,
-            Height = 22,
-            CornerRadius = new CornerRadius(11),
-            Background = Palette.Selection,
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock
-            {
-                Text = number.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                FontSize = Fluent.Type.Caption,
-                Foreground = Palette.Text,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-        });
-
-        row.Children.Add(new TextBlock
-        {
-            Text = text,
-            FontSize = Fluent.Type.Body,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = Palette.Text,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(10, 0, 0, 0),
-        });
-
-        return row;
-    }
-
     // ------------------------------------------------------------------ builder navigation
+
+    /// <summary>
+    /// Open one automation where it can be changed, saying what went wrong.
+    /// </summary>
+    /// <remarks>
+    /// Reached from a message in the corner, so this window may be in the middle of anything: a
+    /// dialog keeps its place, and an unsaved draft is only left if the user says so.
+    /// </remarks>
+    private void Fix(string fileName)
+    {
+        if (OwnedWindows.Count > 0)
+        {
+            OwnedWindows[0].Activate();
+            return;
+        }
+
+        if (string.Equals(builder?.FileName, fileName, StringComparison.OrdinalIgnoreCase)
+            && builder is { Visibility: Visibility.Visible } open)
+        {
+            Explain(open);
+            return;
+        }
+
+        if (builder is { } other)
+        {
+            other.RequestLeave(OpenIt);
+            return;
+        }
+
+        OpenIt();
+
+        void OpenIt()
+        {
+            builder?.Detach();
+
+            if (builder is { } left)
+            {
+                left.Visibility = Visibility.Collapsed;
+                builder = null;
+            }
+
+            newView.Visibility = Visibility.Collapsed;
+            expanded.Add(fileName);
+
+            // The list may be mid-fade from an earlier slide, or hidden by one.
+            listView.BeginAnimation(OpacityProperty, null);
+            listView.Opacity = 1;
+            listView.Visibility = Visibility.Visible;
+            Refresh();
+
+            if (rowCards.TryGetValue(fileName, out var card))
+            {
+                card.BringIntoView();
+            }
+
+            var entry = host.Load().FirstOrDefault(e =>
+                string.Equals(e.FileName, fileName, StringComparison.OrdinalIgnoreCase));
+
+            if (entry is null)
+            {
+                Say($"{fileName} is no longer in the automations folder.");
+                return;
+            }
+
+            // Says why on the status line when it cannot be opened, over the list.
+            ShowBuilderEdit(entry);
+
+            if (builder is { } opened)
+            {
+                Explain(opened);
+            }
+        }
+
+        void Explain(BuilderView view)
+        {
+            if (host.LastRun(fileName)?.Problem is { Length: > 0 } problem)
+            {
+                view.ShowNotice($"The last run didn't finish. {problem}");
+            }
+        }
+    }
 
     /// <summary>Open the builder on a new automation.</summary>
     private void ShowBuilderNew() => OpenBuilder(null, null, 0, isEnabled: true);
@@ -1195,8 +1327,7 @@ public sealed class DashboardWindow : Window
             context = new BuilderContext(
                 host.BuilderActions(),
                 host.BuilderApps(),
-                host.AllowedRoots(),
-                () => builder?.DescribeWithAi());
+                host.AllowedRoots());
         }
 #pragma warning disable CA1031 // Reported on the status line; the list stays usable.
         catch (Exception ex)
@@ -1292,32 +1423,20 @@ public sealed class DashboardWindow : Window
         }
     }
 
-    /// <summary>
-    /// Slide to "Describe it with AI", carrying the hotkey set so far. Back returns to the builder
-    /// with its draft intact.
-    /// </summary>
-    private void ShowAuthoring(bool paste, IReadOnlyList<Thirdkey.Core.Dsl.KeyName>? keys)
+    /// <summary>Slide to "Paste a plan". Back returns to the builder with its draft intact.</summary>
+    private void ShowAuthoring()
     {
-        chord?.SetChord(keys);
-
         FrameworkElement from = builder is { Visibility: Visibility.Visible } open ? open : listView;
         Slide(from: from, to: newView, forward: true);
 
         Dispatcher.BeginInvoke(
-            new Action(() =>
-            {
-                var target = paste ? pasted : description;
-                target.BringIntoView();
-                target.Focus();
-            }),
+            new Action(() => pasted.Focus()),
             System.Windows.Threading.DispatcherPriority.Input);
     }
 
-    /// <summary>Back from "Describe it with AI": to the builder if one is open, else the list.</summary>
+    /// <summary>Back from "Paste a plan": to the builder if one is open, else the list.</summary>
     private void BackFromAuthoring()
     {
-        chord?.StopListening();
-
         if (builder is { } open)
         {
             Slide(from: newView, to: open, forward: false);
@@ -1362,7 +1481,6 @@ public sealed class DashboardWindow : Window
         if (closeConfirmed || builder is not { IsDirty: true } open)
         {
             builder?.ReleaseCapture();
-            chord?.StopListening();
             return;
         }
 
@@ -1426,24 +1544,6 @@ public sealed class DashboardWindow : Window
     }
 
 
-    private void CopyPrompt()
-    {
-        var prompt = host.BuildAuthoringPrompt(description.Text, CapturedChord());
-
-        try
-        {
-            Clipboard.SetText(prompt);
-            SayHere("Prompt copied. Paste it into Claude Code in the Thirdkey repository, then "
-                + "bring the JSON back here.");
-        }
-#pragma warning disable CA1031 // The clipboard is genuinely flaky; another app can hold it open.
-        catch (Exception ex)
-#pragma warning restore CA1031
-        {
-            SayHere($"Could not copy to the clipboard: {ex.Message}");
-        }
-    }
-
     private void CheckPasted()
     {
         var problems = host.ValidatePlan(pasted.Text);
@@ -1499,17 +1599,9 @@ public sealed class DashboardWindow : Window
         Say("Saved. It is switched on but still needs approval — press Review to read it.");
     }
 
-    /// <summary>The captured combination in the DSL's notation, or null if none was set.</summary>
-    private string? CapturedChord() =>
-        chord?.Chord is { Count: > 0 } keys
-            ? Thirdkey.Core.PlanRenderer.DescribeTrigger(new Thirdkey.Core.Dsl.Trigger { Keys = keys })
-            : null;
-
     private void ClearForm()
     {
         pasted.Clear();
-        description.Clear();
-        chord?.Reset();
         pageStatus.Text = "";
     }
 
