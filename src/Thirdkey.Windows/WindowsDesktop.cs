@@ -22,6 +22,7 @@ public sealed class WindowsDesktop : IDesktop
         Files = new WindowsFiles();
         Clipboard = new WindowsClipboard();
         Prompts = prompts ?? new ConsolePrompts();
+        Shell = new WindowsShell();
     }
 
     /// <summary>Exposed for diagnostics — `thirdkey apps` reports what resolves.</summary>
@@ -38,4 +39,6 @@ public sealed class WindowsDesktop : IDesktop
     public IClipboard Clipboard { get; }
 
     public IPrompts Prompts { get; }
+
+    public IShell Shell { get; }
 }

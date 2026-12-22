@@ -17,7 +17,7 @@ public sealed class PlanRendererTests
     [MemberData(nameof(ExampleTests.Examples), MemberType = typeof(ExampleTests))]
     public void EveryExampleRenders(string fileName)
     {
-        // This is how the renderer gets full coverage of all 25 action types without
+        // This is how the renderer gets full coverage of all 29 action types without
         // hand-constructing each one: validate_examples.py gates the example corpus at 100%
         // action-type coverage, so rendering every example necessarily exercises every action.
         // DescribeAction throws on an unhandled type rather than emitting a placeholder, so a

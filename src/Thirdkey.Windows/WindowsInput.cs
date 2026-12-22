@@ -271,6 +271,41 @@ public sealed class WindowsInput : IInput
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>Left and right Ctrl, Alt, Shift and Win.</summary>
+    private static readonly ushort[] ModifierKeys = [0xA2, 0xA3, 0xA4, 0xA5, 0xA0, 0xA1, 0x5B, 0x5C];
+
+    /// <summary>How long to wait for the user to let go. Most people have within a tenth of this.</summary>
+    private const int ModifierWaitMs = 3000;
+
+    public async ValueTask<bool> WaitForModifiersAsync(CancellationToken cancellationToken)
+    {
+        var started = Environment.TickCount64;
+
+        while (ModifierKeys.Any(IsHeld))
+        {
+            if (Environment.TickCount64 - started >= ModifierWaitMs)
+            {
+                return false;
+            }
+
+            await Task.Delay(15, cancellationToken).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    private static bool IsHeld(ushort key) => (Native.GetAsyncKeyState(key) & 0x8000) != 0;
+
+    /// <summary>
+    /// Whether Windows expects a key's event to be marked as extended.
+    /// </summary>
+    /// <remarks>
+    /// The arrows and the keys above them share codes with the number pad. Unmarked, they arrive as
+    /// the number pad's, and with Num Lock on, Shift plus one of those is not a selection.
+    /// </remarks>
+    internal static bool IsExtended(ushort virtualKey) =>
+        virtualKey is (>= 0x21 and <= 0x28) or 0x2D or 0x2E or 0x5B or 0x5C or 0xA3 or 0xA5;
+
     public ValueTask ReleaseModifiersAsync()
     {
         // The panic path. Only release what is actually held, so this cannot itself generate
@@ -337,7 +372,8 @@ public sealed class WindowsInput : IInput
             Keyboard = new Native.KeyboardInput
             {
                 VirtualKey = virtualKey,
-                Flags = down ? 0 : Native.KEYEVENTF_KEYUP,
+                Flags = (down ? 0 : Native.KEYEVENTF_KEYUP)
+                    | (IsExtended(virtualKey) ? Native.KEYEVENTF_EXTENDEDKEY : 0),
             },
         },
     };

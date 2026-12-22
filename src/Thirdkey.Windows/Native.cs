@@ -11,6 +11,7 @@ internal static partial class Native
     internal const int SW_RESTORE = 9;
     internal const uint WM_CLOSE = 0x0010;
 
+    internal const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
     internal const uint KEYEVENTF_KEYUP = 0x0002;
     internal const uint KEYEVENTF_UNICODE = 0x0004;
     internal const uint INPUT_KEYBOARD = 1;
@@ -231,6 +232,10 @@ internal static partial class Native
 
     [LibraryImport("user32.dll")]
     internal static partial short GetAsyncKeyState(int key);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool LockWorkStation();
 
     // ------------------------------- real paths -------------------------------
 

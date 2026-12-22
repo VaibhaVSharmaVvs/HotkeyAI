@@ -201,7 +201,7 @@ public static class AgentHost
 
         var trials = new TrialPickedApps(policy.PickedApps);
         var desktop = new WindowsDesktop(new WpfPrompts(), new AppResolver(trials));
-        var executor = new PlanExecutor(desktop, new PathGuard(policy.AllowedRoots, new WindowsRealPath()));
+        var executor = new PlanExecutor(desktop, PathGuard.For(policy, new WindowsRealPath()));
         // RunContinuationsAsynchronously matters here. Quit is signalled from the tray menu's
         // click handler, which runs on the UI thread; without this the whole shutdown sequence —
         // unregistering hotkeys, joining the pump, disposing the tray — would run inline on that

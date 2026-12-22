@@ -32,6 +32,7 @@ public sealed class CatalogTests
         ["close_app"] = new() { ["app"] = "discord", ["force"] = "false" },
         ["maximize_window"] = new() { ["app"] = "chrome" },
         ["minimize_window"] = new() { ["app"] = "edge" },
+        ["snap_window"] = new() { ["app"] = "notepad", ["position"] = "right_half", ["monitor"] = "secondary" },
         ["open_folder"] = new() { ["folder"] = @"C:\Users\test\Downloads" },
         ["open_file"] = new() { ["file"] = @"C:\Users\test\Documents\notes.txt" },
         ["pick_project_and_open"] = new() { ["folder"] = @"C:\Users\test\Projects", ["app"] = "vscode" },
@@ -43,8 +44,13 @@ public sealed class CatalogTests
         ["volume_down"] = [],
         ["volume_mute"] = [],
         ["paste_snippet"] = new() { ["text"] = "Kind regards,\nThe team" },
+        ["type_text"] = new() { ["line"] = "me@example.com" },
+        ["press_keys"] = new() { ["keys"] = "CTRL+SHIFT+T" },
         ["ask_and_type"] = new() { ["prompt"] = "Ticket number?" },
         ["notify"] = new() { ["message"] = "Done", ["level"] = "warning" },
+        ["change_wallpaper"] = new() { ["picture"] = @"C:\Users\test\Pictures\hills.jpg" },
+        ["next_wallpaper"] = [],
+        ["lock_pc"] = [],
         ["wait"] = new() { ["seconds"] = "1.5" },
     };
 

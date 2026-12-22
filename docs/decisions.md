@@ -172,7 +172,33 @@ hotkeys, and the tray icon on light and dark taskbars at 100% and 150% scaling.
   hotkey.
 - **Starting Thirdkey again opens its window.** A second copy never runs.
 
+## Everyday actions
+
+- **Press keys is chosen from a list, not captured.** Tab, Esc and Win+Left would work the window
+  instead of reaching a capture box. Keys whose symbol depends on the keyboard's language are left
+  out of the list.
+- **Some key presses are refused in the form**: the panic key, Win+L and Ctrl+Alt+Delete, which
+  Windows does not accept from apps, and the hotkey the step belongs to. A step that types after one
+  that opens Start, search or the Run box is refused there too, because the engine would refuse it.
+- **The engine waits up to three seconds for the person to let go of the hotkey** before it types or
+  presses keys, then the step fails and says so. Otherwise Ctrl+V after Ctrl+Alt+N reaches the app as
+  Ctrl+Alt+V. Releasing the keys for them would let the hotkey's own letter repeat into the app. This
+  applies to existing hotkeys as well.
+- **Type text takes one line.** A line break would press Enter, which sends a message in a chat.
+- **Open a website starts with the default browser.** The three named browsers compile to the same
+  steps as before, so saved hotkeys reopen as forms.
+- **Next wallpaper never turns a slideshow on**, because that would replace the person's background.
+- **Network folders cannot be allowed.** Someone else can change what is in them. It is a rule in
+  `AllowedFolderRules`, and could be relaxed if users ask.
+- **A copy of a hotkey opens unsaved, without its keys.** Two cannot share a hotkey, and saving asks
+  for approval as usual.
+- **Examples are drafts in the app, not files.** Nothing runs until the person saves one, and none
+  suggests a hotkey.
+
 ## Known limits
+
+- A window moved to half the screen can leave a gap of a few pixels, because Windows counts the
+  invisible border of a window as part of it.
 
 - Store apps can be opened, but not with a file or folder. Most cannot be switched to or closed
   either, because their windows belong to a shared Windows process.

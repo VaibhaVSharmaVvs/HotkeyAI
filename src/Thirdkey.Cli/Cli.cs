@@ -246,7 +246,7 @@ public static class Cli
                 : (IPrompts)new ConsolePrompts();
 
             var desktop = new WindowsDesktop(prompts, new AppResolver(policy.PickedApps));
-            var executor = new PlanExecutor(desktop, new PathGuard(policy.AllowedRoots, new WindowsRealPath()));
+            var executor = new PlanExecutor(desktop, PathGuard.For(policy, new WindowsRealPath()));
             // Ctrl+C here, not the panic key — this is a console run, and saying "panic key" would
             // describe a keypress that is not even registered.
             var result = await executor
@@ -313,6 +313,7 @@ public static class Cli
         {
             AllowedRoots = string.IsNullOrEmpty(home) ? [] : [home],
             PickedApps = AgentStore.PickedApps,
+            AddedFolders = AgentStore.Folders,
         };
     }
 

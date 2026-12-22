@@ -12,15 +12,15 @@
   },
   "variables": [
     {
-      "name": "s9_folders",
+      "name": "s10_folders",
       "type": "pathList"
     },
     {
-      "name": "s9_chosen",
+      "name": "s10_chosen",
       "type": "path"
     },
     {
-      "name": "s18_text",
+      "name": "s21_text",
       "type": "text"
     }
   ],
@@ -190,15 +190,44 @@
       }
     },
     {
+      "type": "move_window",
+      "selector": {
+        "processName": "chrome"
+      },
+      "position": "left_half",
+      "timeoutMs": 5000,
+      "onError": "abort",
+      "id": "s7",
+      "origin": {
+        "catalog": "snap_window",
+        "version": 1,
+        "step": 6,
+        "params": [
+          {
+            "name": "app",
+            "value": "chrome"
+          },
+          {
+            "name": "position",
+            "value": "left_half"
+          },
+          {
+            "name": "monitor",
+            "value": "same"
+          }
+        ]
+      }
+    },
+    {
       "type": "open_path",
       "path": "C:\\Corpus\\Downloads",
       "timeoutMs": 10000,
       "onError": "abort",
-      "id": "s7",
+      "id": "s8",
       "origin": {
         "catalog": "open_folder",
         "version": 1,
-        "step": 6,
+        "step": 7,
         "params": [
           {
             "name": "folder",
@@ -212,11 +241,11 @@
       "path": "C:\\Corpus\\notes\\today.md",
       "timeoutMs": 10000,
       "onError": "abort",
-      "id": "s8",
+      "id": "s9",
       "origin": {
         "catalog": "open_file",
         "version": 1,
-        "step": 7,
+        "step": 8,
         "params": [
           {
             "name": "file",
@@ -229,14 +258,14 @@
       "type": "list_directories",
       "path": "C:\\Corpus\\repos",
       "depth": 1,
-      "into": "s9_folders",
+      "into": "s10_folders",
       "timeoutMs": 10000,
       "onError": "abort",
-      "id": "s9",
+      "id": "s10",
       "origin": {
         "catalog": "pick_project_and_open",
         "version": 1,
-        "step": 8,
+        "step": 9,
         "params": [
           {
             "name": "folder",
@@ -251,18 +280,18 @@
     },
     {
       "type": "show_picker",
-      "source": "s9_folders",
+      "source": "s10_folders",
       "prompt": "Open which folder?",
-      "into": "s9_chosen",
+      "into": "s10_chosen",
       "timeoutMs": 60000,
       "onError": "abort",
-      "id": "s9b"
+      "id": "s10b"
     },
     {
       "type": "launch_process",
       "app": "vscode",
       "argv": [
-        "${s9_chosen}"
+        "${s10_chosen}"
       ],
       "timeoutMs": 15000,
       "onError": "abort",
@@ -271,7 +300,7 @@
         "processName": "Code",
         "withinMs": 15000
       },
-      "id": "s9c"
+      "id": "s10c"
     },
     {
       "type": "launch_process",
@@ -286,11 +315,11 @@
         "processName": "chrome",
         "withinMs": 15000
       },
-      "id": "s10",
+      "id": "s11",
       "origin": {
         "catalog": "open_website",
         "version": 1,
-        "step": 9,
+        "step": 10,
         "params": [
           {
             "name": "url",
@@ -307,21 +336,9 @@
       "type": "send_appcommand",
       "command": "media_play_pause",
       "onError": "abort",
-      "id": "s11",
-      "origin": {
-        "catalog": "media_play_pause",
-        "version": 1,
-        "step": 10,
-        "params": []
-      }
-    },
-    {
-      "type": "send_appcommand",
-      "command": "media_next_track",
-      "onError": "abort",
       "id": "s12",
       "origin": {
-        "catalog": "media_next",
+        "catalog": "media_play_pause",
         "version": 1,
         "step": 11,
         "params": []
@@ -329,11 +346,11 @@
     },
     {
       "type": "send_appcommand",
-      "command": "media_previous_track",
+      "command": "media_next_track",
       "onError": "abort",
       "id": "s13",
       "origin": {
-        "catalog": "media_previous",
+        "catalog": "media_next",
         "version": 1,
         "step": 12,
         "params": []
@@ -341,11 +358,11 @@
     },
     {
       "type": "send_appcommand",
-      "command": "volume_up",
+      "command": "media_previous_track",
       "onError": "abort",
       "id": "s14",
       "origin": {
-        "catalog": "volume_up",
+        "catalog": "media_previous",
         "version": 1,
         "step": 13,
         "params": []
@@ -353,11 +370,11 @@
     },
     {
       "type": "send_appcommand",
-      "command": "volume_down",
+      "command": "volume_up",
       "onError": "abort",
       "id": "s15",
       "origin": {
-        "catalog": "volume_down",
+        "catalog": "volume_up",
         "version": 1,
         "step": 14,
         "params": []
@@ -365,13 +382,25 @@
     },
     {
       "type": "send_appcommand",
-      "command": "volume_mute",
+      "command": "volume_down",
       "onError": "abort",
       "id": "s16",
       "origin": {
-        "catalog": "volume_mute",
+        "catalog": "volume_down",
         "version": 1,
         "step": 15,
+        "params": []
+      }
+    },
+    {
+      "type": "send_appcommand",
+      "command": "volume_mute",
+      "onError": "abort",
+      "id": "s17",
+      "origin": {
+        "catalog": "volume_mute",
+        "version": 1,
+        "step": 16,
         "params": []
       }
     },
@@ -383,11 +412,11 @@
         "type": "clipboard_matches",
         "equals": "Kind regards,\nThe team"
       },
-      "id": "s17",
+      "id": "s18",
       "origin": {
         "catalog": "paste_snippet",
         "version": 1,
-        "step": 16,
+        "step": 17,
         "params": [
           {
             "name": "text",
@@ -403,19 +432,57 @@
         "V"
       ],
       "onError": "abort",
-      "id": "s17b"
+      "id": "s18b"
+    },
+    {
+      "type": "type_text",
+      "text": "Typed by a step.",
+      "timeoutMs": 30000,
+      "onError": "abort",
+      "id": "s19",
+      "origin": {
+        "catalog": "type_text",
+        "version": 1,
+        "step": 18,
+        "params": [
+          {
+            "name": "line",
+            "value": "Typed by a step."
+          }
+        ]
+      }
+    },
+    {
+      "type": "send_keys",
+      "keys": [
+        "CTRL",
+        "ENTER"
+      ],
+      "onError": "abort",
+      "id": "s20",
+      "origin": {
+        "catalog": "press_keys",
+        "version": 1,
+        "step": 19,
+        "params": [
+          {
+            "name": "keys",
+            "value": "CTRL\u002BENTER"
+          }
+        ]
+      }
     },
     {
       "type": "show_input",
       "prompt": "Ticket number?",
-      "into": "s18_text",
+      "into": "s21_text",
       "timeoutMs": 60000,
       "onError": "abort",
-      "id": "s18",
+      "id": "s21",
       "origin": {
         "catalog": "ask_and_type",
         "version": 1,
-        "step": 17,
+        "step": 20,
         "params": [
           {
             "name": "prompt",
@@ -426,20 +493,20 @@
     },
     {
       "type": "type_text",
-      "text": "${s18_text}",
+      "text": "${s21_text}",
       "onError": "abort",
-      "id": "s18b"
+      "id": "s21b"
     },
     {
       "type": "notify",
       "message": "All steps ran.",
       "level": "info",
       "onError": "abort",
-      "id": "s19",
+      "id": "s22",
       "origin": {
         "catalog": "notify",
         "version": 1,
-        "step": 18,
+        "step": 21,
         "params": [
           {
             "name": "message",
@@ -453,14 +520,56 @@
       }
     },
     {
+      "type": "set_wallpaper",
+      "path": "C:\\Corpus\\Pictures\\hills.jpg",
+      "timeoutMs": 10000,
+      "onError": "abort",
+      "id": "s23",
+      "origin": {
+        "catalog": "change_wallpaper",
+        "version": 1,
+        "step": 22,
+        "params": [
+          {
+            "name": "picture",
+            "value": "C:\\Corpus\\Pictures\\hills.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "type": "next_wallpaper",
+      "timeoutMs": 10000,
+      "onError": "abort",
+      "id": "s24",
+      "origin": {
+        "catalog": "next_wallpaper",
+        "version": 1,
+        "step": 23,
+        "params": []
+      }
+    },
+    {
+      "type": "lock_pc",
+      "timeoutMs": 10000,
+      "onError": "abort",
+      "id": "s25",
+      "origin": {
+        "catalog": "lock_pc",
+        "version": 1,
+        "step": 24,
+        "params": []
+      }
+    },
+    {
       "type": "wait",
       "durationMs": 500,
       "onError": "abort",
-      "id": "s20",
+      "id": "s26",
       "origin": {
         "catalog": "wait",
         "version": 1,
-        "step": 19,
+        "step": 25,
         "params": [
           {
             "name": "seconds",

@@ -189,6 +189,38 @@ Open a file or folder with whatever application Windows associates with it, as i
 |---|---|---|---|
 | `path` | `string` | yes | File or folder to open with whatever application is associated with it. Must sit under a configured allowed root. Refused for anything Windows executes rather than opens — .exe .com .bat .cmd .ps1 .vbs .js .lnk .url .hta .msi .reg .scr .cpl and the rest — because this hands the path to the shell, which would run it. To start a program, use launch_process with a logical 'app' name. Note that an allowed root can contain files this plan did not put there: opening every file a folder happens to hold is a plan whose behaviour is decided by whoever last wrote to it. |
 
+## Web
+
+### `open_url`
+
+Open a web address in the browser Windows uses by default. Use this when the browser does not matter; use launch_process with a browser as the 'app' when it does. Nothing can confirm that the page loaded, so leave 'expect' out.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `url` | `string` | yes | The full address, starting with https:// or http://, with no spaces. Anything else is refused, because Windows would hand another kind of link to whichever program claims it. An address built from a variable is checked again when the plan runs. |
+
+## Desktop
+
+### `set_wallpaper`
+
+Set the desktop background to a picture, on every monitor. Replaces the current background, and stops a slideshow if one is on. The previous background is not kept, so this cannot be undone by the plan.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `path` | `string` | yes | The picture to use. Must sit under a configured allowed root and end in .jpg, .jpeg, .png, .bmp, .gif, .tif or .tiff. |
+
+### `next_wallpaper`
+
+Move the desktop background slideshow on to its next picture. Fails if the background is not set to a slideshow in Windows Settings: it never turns one on.
+
+No parameters beyond the common fields.
+
+### `lock_pc`
+
+Lock the PC, as pressing WIN+L does. Apps keep running. Put it last: actions after it that type or press keys are refused while the PC is locked.
+
+No parameters beyond the common fields.
+
 ## Clipboard
 
 ### `set_clipboard`

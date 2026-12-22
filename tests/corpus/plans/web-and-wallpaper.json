@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "name": "Web and Wallpaper",
+  "description": "Opens a fixed and a typed web address, then sets a picked picture as the background and locks.",
+  "trigger": {
+    "type": "hotkey",
+    "keys": ["CTRL", "ALT", "SHIFT", "F7"]
+  },
+  "variables": [
+    { "name": "topic", "type": "text" },
+    { "name": "pictures", "type": "pathList" },
+    { "name": "picture", "type": "path" }
+  ],
+  "actions": [
+    { "id": "s1", "type": "open_url", "url": "https://example.com/start", "timeoutMs": 10000 },
+    { "id": "s2", "type": "show_input", "prompt": "Topic?", "into": "topic" },
+    { "id": "s3", "type": "open_url", "url": "https://example.com/wiki/${topic}", "onError": "continue" },
+    { "id": "s4", "type": "list_files", "path": "C:\\Corpus\\Pictures", "pattern": "*.jpg", "into": "pictures" },
+    { "id": "s5", "type": "show_picker", "source": "pictures", "prompt": "Background", "into": "picture" },
+    { "id": "s6", "type": "set_wallpaper", "path": "${picture}" },
+    { "id": "s7", "type": "next_wallpaper", "onError": "continue" },
+    { "id": "s8", "type": "lock_pc" }
+  ]
+}

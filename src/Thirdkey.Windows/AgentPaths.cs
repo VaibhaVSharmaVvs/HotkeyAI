@@ -38,6 +38,9 @@ public static class AgentPaths
     /// <summary>Apps the user picked on this PC, DPAPI-protected.</summary>
     public static string PickedApps { get; } = Path.Combine(Root, "apps.dat");
 
+    /// <summary>Folders and drives the user has let hotkeys use, DPAPI-protected.</summary>
+    public static string AllowedFolders { get; } = Path.Combine(Root, "folders.dat");
+
     /// <summary>Automations the user has switched off.</summary>
     public static string Disabled { get; } = Path.Combine(Root, "disabled.json");
 

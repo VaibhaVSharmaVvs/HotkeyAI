@@ -1093,6 +1093,140 @@
         }
       }
     },
+    "OpenUrl": {
+      "description": "Open a web address in the browser Windows uses by default. Use this when the browser does not matter; use launch_process with a browser as the 'app' when it does. Nothing can confirm that the page loaded, so leave 'expect' out.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "url"
+      ],
+      "properties": {
+        "type": {
+          "const": "open_url"
+        },
+        "url": {
+          "description": "The full address, starting with https:// or http://, with no spaces. Anything else is refused, because Windows would hand another kind of link to whichever program claims it. An address built from a variable is checked again when the plan runs.",
+          "$ref": "#/$defs/TemplateString"
+        },
+        "id": {
+          "$ref": "#/$defs/ActionId"
+        },
+        "comment": {
+          "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
+        "timeoutMs": {
+          "$ref": "#/$defs/TimeoutMs"
+        },
+        "onError": {
+          "$ref": "#/$defs/OnError"
+        },
+        "expect": {
+          "$ref": "#/$defs/Postcondition"
+        }
+      }
+    },
+    "SetWallpaper": {
+      "description": "Set the desktop background to a picture, on every monitor. Replaces the current background, and stops a slideshow if one is on. The previous background is not kept, so this cannot be undone by the plan.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "path"
+      ],
+      "properties": {
+        "type": {
+          "const": "set_wallpaper"
+        },
+        "path": {
+          "description": "The picture to use. Must sit under a configured allowed root and end in .jpg, .jpeg, .png, .bmp, .gif, .tif or .tiff.",
+          "$ref": "#/$defs/TemplateString"
+        },
+        "id": {
+          "$ref": "#/$defs/ActionId"
+        },
+        "comment": {
+          "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
+        "timeoutMs": {
+          "$ref": "#/$defs/TimeoutMs"
+        },
+        "onError": {
+          "$ref": "#/$defs/OnError"
+        },
+        "expect": {
+          "$ref": "#/$defs/Postcondition"
+        }
+      }
+    },
+    "NextWallpaper": {
+      "description": "Move the desktop background slideshow on to its next picture. Fails if the background is not set to a slideshow in Windows Settings: it never turns one on.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "next_wallpaper"
+        },
+        "id": {
+          "$ref": "#/$defs/ActionId"
+        },
+        "comment": {
+          "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
+        "timeoutMs": {
+          "$ref": "#/$defs/TimeoutMs"
+        },
+        "onError": {
+          "$ref": "#/$defs/OnError"
+        },
+        "expect": {
+          "$ref": "#/$defs/Postcondition"
+        }
+      }
+    },
+    "LockPc": {
+      "description": "Lock the PC, as pressing WIN+L does. Apps keep running. Put it last: actions after it that type or press keys are refused while the PC is locked.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "lock_pc"
+        },
+        "id": {
+          "$ref": "#/$defs/ActionId"
+        },
+        "comment": {
+          "$ref": "#/$defs/ActionComment"
+        },
+        "origin": {
+          "$ref": "#/$defs/ActionOrigin"
+        },
+        "timeoutMs": {
+          "$ref": "#/$defs/TimeoutMs"
+        },
+        "onError": {
+          "$ref": "#/$defs/OnError"
+        },
+        "expect": {
+          "$ref": "#/$defs/Postcondition"
+        }
+      }
+    },
     "SetClipboard": {
       "description": "Replace the clipboard contents with text. Note this destroys whatever the user had copied.",
       "type": "object",
@@ -1574,6 +1708,18 @@
         },
         {
           "$ref": "#/$defs/OpenPath"
+        },
+        {
+          "$ref": "#/$defs/OpenUrl"
+        },
+        {
+          "$ref": "#/$defs/SetWallpaper"
+        },
+        {
+          "$ref": "#/$defs/NextWallpaper"
+        },
+        {
+          "$ref": "#/$defs/LockPc"
         },
         {
           "$ref": "#/$defs/SetClipboard"

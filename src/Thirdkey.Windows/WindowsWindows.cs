@@ -107,13 +107,12 @@ public sealed class WindowsWindows : IWindows
         CancellationToken cancellationToken)
     {
         var handle = (nint)window.Id;
-        var area = WorkArea(handle, monitor);
 
-        // Restore before moving: MoveWindow on a maximised window has no visible effect.
-        if (position != WindowPosition.Maximized)
-        {
-            Native.ShowWindow(handle, Native.SW_RESTORE);
-        }
+        // Restore before moving: MoveWindow on a maximised window has no visible effect. For
+        // Maximized too, or a window already filling one screen would stay there.
+        Native.ShowWindow(handle, Native.SW_RESTORE);
+
+        var area = WorkArea(handle, monitor);
 
         if (position == WindowPosition.Maximized)
         {

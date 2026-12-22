@@ -80,6 +80,7 @@ internal static class Fluent
     internal const string Setting = "\uE713";       // Setting
     internal const string Help = "\uE897";          // Help
     internal const string Edit = "\uE70F";          // Edit
+    internal const string Copy = "\uE8C8";          // Copy
     internal const string Up = "\uE74A";            // Up
     internal const string Down = "\uE74B";          // Down
     internal const string Gripper = "\uE784";       // GripperBarVertical

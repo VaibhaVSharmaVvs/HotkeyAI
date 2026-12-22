@@ -276,6 +276,8 @@ public static partial class PolicyValidator
             return;
         }
 
+        // AllowedRoots, not Roots: a folder the user allowed is for files. Starting any program that
+        // turns up in it is more than they said yes to.
         if (!options.AllowedRoots.Any(root => WindowsPath.IsUnder(literal, root)))
         {
             errors.Add(Error(
@@ -311,6 +313,8 @@ public static partial class PolicyValidator
     private static void CheckPaths(
         string path, HotkeyAction action, PolicyOptions options, List<ValidationError> errors)
     {
+        var roots = options.Roots;
+
         foreach (var (pointer, literal) in Paths(action, path))
         {
             // launch_process.path is CheckLaunch's, and reporting it twice in different words would
@@ -337,15 +341,14 @@ public static partial class PolicyValidator
                 continue;
             }
 
-            if (options.AllowedRoots.Count > 0
-                && !options.AllowedRoots.Any(root => WindowsPath.IsUnder(literal, root)))
+            if (roots.Count > 0 && !roots.Any(root => WindowsPath.IsUnder(literal, root)))
             {
                 errors.Add(Error(
                     pointer,
                     $"\"{literal}\" is not under an allowed root ("
-                    + string.Join(", ", options.AllowedRoots)
+                    + string.Join(", ", roots)
                     + "). The engine would refuse this at run time, so the plan could be approved "
-                    + "and still never work."));
+                    + "and still never work. To use it, allow its folder in Settings."));
             }
         }
     }
@@ -419,6 +422,25 @@ public static partial class PolicyValidator
     /// </remarks>
     private static void CheckOpen(string path, HotkeyAction action, List<ValidationError> errors)
     {
+        if (action is OpenUrlAction web
+            && !web.Url.Contains("${", StringComparison.Ordinal)
+            && !WebAddress.IsAllowed(web.Url))
+        {
+            errors.Add(Error(
+                path + "/url",
+                $"\"{web.Url}\" is not a web address. Use a full one starting with https:// or http://, "
+                + "with no spaces."));
+            return;
+        }
+
+        if (action is SetWallpaperAction wallpaper
+            && !wallpaper.Path.Contains("${", StringComparison.Ordinal)
+            && !Pictures.IsPicture(wallpaper.Path))
+        {
+            errors.Add(Error(path + "/path", Pictures.Refusal));
+            return;
+        }
+
         if (action is not OpenPathAction open
             || open.Path.Contains("${", StringComparison.Ordinal))
         {

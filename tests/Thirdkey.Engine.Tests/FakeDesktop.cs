@@ -12,7 +12,7 @@ namespace Thirdkey.Engine.Tests;
 /// "the engine refused to do X" is only meaningful if you can show X was never attempted — for
 /// a safety control, checking the returned error is not enough.
 /// </remarks>
-internal sealed class FakeDesktop : IDesktop, IProcesses, IWindows, IInput, IFiles, IClipboard, IPrompts
+internal sealed class FakeDesktop : IDesktop, IProcesses, IWindows, IInput, IFiles, IClipboard, IPrompts, IShell
 {
     public List<string> Effects { get; } = [];
 
@@ -27,6 +27,8 @@ internal sealed class FakeDesktop : IDesktop, IProcesses, IWindows, IInput, IFil
     public IClipboard Clipboard => this;
 
     public IPrompts Prompts => this;
+
+    public IShell Shell => this;
 
     // ------------------------------- knobs -------------------------------
 
@@ -240,6 +242,41 @@ internal sealed class FakeDesktop : IDesktop, IProcesses, IWindows, IInput, IFil
         Effects.Add("release-modifiers");
         return ValueTask.CompletedTask;
     }
+
+    /// <summary>How many times the engine let the user's own keys settle before sending input.</summary>
+    public int ModifierWaits { get; private set; }
+
+    /// <summary>Whether the user keeps holding the hotkey.</summary>
+    public bool ModifiersStayHeld { get; set; }
+
+    public ValueTask<bool> WaitForModifiersAsync(CancellationToken cancellationToken)
+    {
+        ModifierWaits++;
+        return ValueTask.FromResult(!ModifiersStayHeld);
+    }
+
+    // ------------------------------- web and desktop -------------------------------
+
+    /// <summary>Whether the background is a slideshow.</summary>
+    public bool Slideshow { get; set; } = true;
+
+    public ValueTask OpenWebAddressAsync(string address, CancellationToken cancellationToken) =>
+        RecordAsync($"web:{address}");
+
+    public ValueTask SetWallpaperAsync(string path, CancellationToken cancellationToken) =>
+        RecordAsync($"wallpaper:{path}");
+
+    public async ValueTask<bool> NextWallpaperAsync(CancellationToken cancellationToken)
+    {
+        if (Slideshow)
+        {
+            await RecordAsync("next-wallpaper").ConfigureAwait(false);
+        }
+
+        return Slideshow;
+    }
+
+    public ValueTask LockAsync(CancellationToken cancellationToken) => RecordAsync("lock");
 
     // ------------------------------- files -------------------------------
 

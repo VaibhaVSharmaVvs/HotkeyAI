@@ -734,11 +734,14 @@ internal sealed partial class DashboardHost(
                                     .. f.Options.Select(o => new BuilderChoice(
                                         o.Value,
                                         o.Label,
-                                        !f.OptionsAreApps || apps.Resolve(o.Value) is not null)),
+                                        !f.OptionsAreApps
+                                            || CatalogApps.Find(o.Value) is null
+                                            || apps.Resolve(o.Value) is not null)),
                                 ],
                                 f.Help,
                                 f.NeedsProcess,
-                                f.TakesPath)),
+                                f.TakesPath,
+                                f.IsPicture)),
                         ],
                         e.Keywords)),
                 ])),
@@ -755,6 +758,7 @@ internal sealed partial class DashboardHost(
         FieldKind.Seconds => BuilderFieldKind.Seconds,
         FieldKind.Choice => BuilderFieldKind.Choice,
         FieldKind.Bool => BuilderFieldKind.Bool,
+        FieldKind.Keys => BuilderFieldKind.Keys,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "A field kind the UI cannot show."),
     };
 
@@ -862,7 +866,68 @@ internal sealed partial class DashboardHost(
             .OfType<PickedApp>(),
     ];
 
-    public IReadOnlyList<string> AllowedRoots() => policy.AllowedRoots;
+    public IReadOnlyList<string> AllowedRoots() => policy.Roots;
+
+    public FolderOffer? FolderToAllow(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        if (!WindowsPath.IsAbsolute(path) || policy.Roots.Any(root => WindowsPath.IsUnder(path, root)))
+        {
+            return null;
+        }
+
+        var folder = AllowedFolderRules.Clean(path);
+
+        if (AgentStore.Folders.Refuse(folder) is not { } refusal)
+        {
+            return new FolderOffer(folder, null);
+        }
+
+        // Perhaps a file. Offer the folder it is in. Not looked for on a network, where a computer that
+        // is switched off can take a minute to say so.
+        if (refusal != AllowedFolderRules.NetworkRefusal
+            && File.Exists(folder)
+            && Path.GetDirectoryName(folder) is { } parent)
+        {
+            return new FolderOffer(parent, AgentStore.Folders.Refuse(parent));
+        }
+
+        return new FolderOffer(folder, refusal);
+    }
+
+    public IReadOnlyList<string> AddedFolders() => policy.AddedFolders.All;
+
+    public string? AllowFolder(string folder)
+    {
+        if (policy.Roots.Any(root => WindowsPath.IsUnder(folder, root)))
+        {
+            return "Hotkeys can use that folder already.";
+        }
+
+        return Changed(AgentStore.Folders.Add(folder), $"Allowed the folder {folder}.");
+    }
+
+    public string? RemoveFolder(string folder) =>
+        Changed(AgentStore.Folders.Remove(folder), $"Stopped allowing the folder {folder}.");
+
+    /// <summary>Record a change to the allowed folders and check every automation against it.</summary>
+    private string? Changed(string? refusal, string done)
+    {
+        if (refusal is null)
+        {
+            AgentLog.Line(done);
+            rebind();
+        }
+
+        return refusal;
+    }
+
+    public IReadOnlyList<BuilderExample> Examples() =>
+    [
+        .. Core.Catalog.Examples.All(policy.AllowedRoots[0])
+            .Select(e => new BuilderExample(e.Description, ToBuilder(e.Draft, revision: null))),
+    ];
 
     public DraftPreview PreviewDraft(BuilderDraft draft, string? replacingFileName)
     {
@@ -987,7 +1052,16 @@ internal sealed partial class DashboardHost(
 
         var draft = DraftCompiler.Decompile(automation.Plan, policy);
 
-        var steps = draft.Steps.Select(step => step switch
+        var form = ToBuilder(draft, automation.ContentHash);
+
+        return new DraftLoadResult(form, null, form.Steps.Count(s => s.IsAdvanced));
+    }
+
+    private static BuilderDraft ToBuilder(Draft draft, string? revision) => new(
+        draft.Name,
+        draft.Description,
+        draft.Hotkey,
+        [.. draft.Steps.Select(step => step switch
         {
             CatalogStep c => new BuilderStep(c.CatalogId, c.Values, c.KeepGoing),
             AdvancedStep a => new BuilderStep(
@@ -996,21 +1070,9 @@ internal sealed partial class DashboardHost(
                 false,
                 JsonSerializer.Serialize(a.Actions, DslJson.Indented)),
             _ => throw new InvalidOperationException($"Unknown draft step {step.GetType().Name}."),
-        }).ToList();
-
-        return new DraftLoadResult(
-            new BuilderDraft(
-                draft.Name,
-                draft.Description,
-                draft.Hotkey,
-                steps,
-                draft.ExtraVariables.Count == 0
-                    ? null
-                    : JsonSerializer.Serialize(draft.ExtraVariables, DslJson.Options),
-                automation.ContentHash),
-            null,
-            steps.Count(s => s.IsAdvanced));
-    }
+        })],
+        draft.ExtraVariables.Count == 0 ? null : JsonSerializer.Serialize(draft.ExtraVariables, DslJson.Options),
+        revision);
 
     public StepLimit GetStepLimit() =>
         new(

@@ -93,7 +93,7 @@ src/        Thirdkey.Core                  DSL, schema, validators — no Window
 tests/      Thirdkey.Core.Tests            conformance, validators, error quality
             Thirdkey.Engine.Tests          safety controls and execution, via FakeDesktop
             Thirdkey.Windows.Tests         the pure decisions in the Win32 layer; Windows-only
-            corpus/plans                   59 golden plans: the regression suite
+            corpus/plans                   60 golden plans: the regression suite
             corpus/rendered                their pinned previews, one file per plan
             Shared/                        linked into both cross-platform test projects
 ```
@@ -134,7 +134,7 @@ tests/      Thirdkey.Core.Tests            conformance, validators, error qualit
 
 ### The regression corpus
 
-`tests/corpus/plans` holds 59 plans that must survive every change to the DSL, and
+`tests/corpus/plans` holds 60 plans that must survive every change to the DSL, and
 `tests/corpus/rendered` holds the preview each one produces. Between them they pin what an
 automation *means*: the validator's verdict, the round trip through JSON, and the text a user
 reads before approving. Fifteen are realistic automations; the rest each pin one dimension —

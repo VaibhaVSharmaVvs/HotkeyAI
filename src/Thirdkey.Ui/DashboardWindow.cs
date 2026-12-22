@@ -300,6 +300,11 @@ public sealed class DashboardWindow : Window
         start.Margin = new Thickness(0);
         panel.Children.Add(start);
 
+        var example = Fluent.LinkButton("Start from an example…", ShowExamples);
+        example.HorizontalAlignment = HorizontalAlignment.Center;
+        example.Margin = new Thickness(0, 12, 0, 0);
+        panel.Children.Add(example);
+
         return panel;
     }
 
@@ -749,6 +754,9 @@ public sealed class DashboardWindow : Window
             actions.Children.Add(Fluent.IconButton(
                 Fluent.Edit, "Edit", () => ShowBuilderEdit(entry), null,
                 "Change its name, hotkey or steps"));
+            actions.Children.Add(Fluent.IconButton(
+                Fluent.Copy, "Duplicate", () => Duplicate(entry), null,
+                "Make a new automation with the same steps"));
         }
 
         // Absent rather than disabled when it cannot run: the reason is always something the row
@@ -1280,8 +1288,59 @@ public sealed class DashboardWindow : Window
     /// <summary>Open the builder on a new automation.</summary>
     private void ShowBuilderNew() => OpenBuilder(null, null, 0, isEnabled: true);
 
+    /// <summary>Choose an example and open the builder on it, as a new automation.</summary>
+    private void ShowExamples()
+    {
+        IReadOnlyList<BuilderExample> examples;
+
+        try
+        {
+            examples = host.Examples();
+        }
+#pragma warning disable CA1031 // Reported on the status line; the list stays usable.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            Say($"The examples couldn't be shown: {ex.Message}");
+            return;
+        }
+
+        if (ExamplesDialog.Show(this, examples) is { } example)
+        {
+            OpenBuilder(null, example.Draft, 0, isEnabled: true);
+        }
+    }
+
     /// <summary>Open the builder on an existing, approved automation.</summary>
     private void ShowBuilderEdit(DashboardEntry entry)
+    {
+        if (LoadForBuilder(entry) is { Draft: { } draft } loaded)
+        {
+            OpenBuilder(entry.FileName, draft, loaded.AdvancedSteps, entry.IsEnabled);
+        }
+    }
+
+    /// <summary>Open the builder on a new automation with the same steps, for a hotkey still to be chosen.</summary>
+    private void Duplicate(DashboardEntry entry)
+    {
+        if (LoadForBuilder(entry) is not { Draft: { } draft } loaded)
+        {
+            return;
+        }
+
+        // The builder allows 80 characters.
+        const string ending = " (copy)";
+        var name = draft.Name.Length > 80 - ending.Length ? draft.Name[..(80 - ending.Length)] : draft.Name;
+
+        OpenBuilder(
+            null,
+            draft with { Name = name + ending, Hotkey = [], Revision = null },
+            loaded.AdvancedSteps,
+            isEnabled: true);
+    }
+
+    /// <summary>An existing automation as the builder needs it, or null once the reason has been said.</summary>
+    private DraftLoadResult? LoadForBuilder(DashboardEntry entry)
     {
         DraftLoadResult loaded;
 
@@ -1294,16 +1353,16 @@ public sealed class DashboardWindow : Window
 #pragma warning restore CA1031
         {
             Say($"{entry.Name} couldn't be opened: {ex.Message}");
-            return;
+            return null;
         }
 
         if (loaded.Draft is null)
         {
             Say($"{entry.Name}: {loaded.Problem ?? "couldn't be opened in the builder."}");
-            return;
+            return null;
         }
 
-        OpenBuilder(entry.FileName, loaded.Draft, loaded.AdvancedSteps, entry.IsEnabled);
+        return loaded;
     }
 
     private void OpenBuilder(string? fileName, BuilderDraft? draft, int advancedSteps, bool isEnabled)
@@ -1317,7 +1376,9 @@ public sealed class DashboardWindow : Window
                 host.BuilderApps(),
                 host.AllowedRoots(),
                 host.FindAppsAsync,
-                host.AddBrowsedApp);
+                host.AddBrowsedApp,
+                host.FolderToAllow,
+                host.AllowFolder);
         }
 #pragma warning disable CA1031 // Reported on the status line; the list stays usable.
         catch (Exception ex)
@@ -1338,7 +1399,7 @@ public sealed class DashboardWindow : Window
             this,
             host,
             context,
-            new BuilderExits(LeaveBuilder, OnBuilderSaved, ShowAuthoring),
+            new BuilderExits(LeaveBuilder, OnBuilderSaved, ShowAuthoring, ShowExamples),
             fileName,
             draft,
             advancedSteps,
